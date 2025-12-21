@@ -1,0 +1,84 @@
+@page "/"
+@inject Journal.Data.AppDatabase Database
+
+<h2>EchoLog</h2>
+
+<textarea @bind="content"
+          placeholder="Write today's journal..."
+          style="width:100%; height:120px;"></textarea>
+
+<br /><br />
+
+<label>Mood:</label>
+<select @bind="selectedMood">
+    @foreach (var mood in Journal.Models.MoodData.Moods)
+    {
+        <option value="@mood">@mood</option>
+    }
+</select>
+
+<br /><br />
+
+<input @bind="tags"
+       placeholder="Tags (comma separated)" />
+
+<br /><br />
+
+<button @onclick="SaveEntry">Save Entry</button>
+
+<hr />
+
+<h3>Past Entries</h3>
+
+@if (entries.Count == 0)
+{
+    <p>No journal entries yet.</p>
+}
+else
+{
+    @foreach (var entry in entries)
+    {
+        <div style="border:1px solid #ccc; padding:10px; margin-bottom:10px">
+            <strong>@entry.EntryDate.ToShortDateString()</strong><br />
+            Mood: @entry.PrimaryMood<br />
+            @entry.Content<br />
+            <small>Tags: @entry.Tags</small>
+        </div>
+    }
+}
+
+@code {
+    private string content = "";
+    private string selectedMood = "Happy";
+    private string tags = "";
+
+    private List<Journal.Models.JournalEntry> entries = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        entries = await Database.GetEntriesAsync();
+    }
+
+    private async Task SaveEntry()
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return;
+
+        if (entries.Any(e => e.EntryDate == DateTime.Today))
+            return;
+
+        var entry = new Journal.Models.JournalEntry
+        {
+            EntryDate = DateTime.Today,
+            Content = content,
+            PrimaryMood = selectedMood,
+            Tags = tags
+        };
+
+        await Database.AddEntryAsync(entry);
+        entries.Insert(0, entry);
+
+        content = "";
+        tags = "";
+    }
+}
