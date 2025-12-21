@@ -73,6 +73,14 @@
               "target": "Package",
               "version": "[9.0.9, )",
               "autoReferenced": true
+            },
+            "sqlite-net-pcl": {
+              "target": "Package",
+              "version": "[1.10.196-beta, )"
+            },
+            "sqlite-net-pcl-ecp": {
+              "target": "Package",
+              "version": "[1.3.3, )"
             }
           },
           "imports": [
@@ -122,6 +130,14 @@
               "target": "Package",
               "version": "[9.0.9, )",
               "autoReferenced": true
+            },
+            "sqlite-net-pcl": {
+              "target": "Package",
+              "version": "[1.10.196-beta, )"
+            },
+            "sqlite-net-pcl-ecp": {
+              "target": "Package",
+              "version": "[1.3.3, )"
             }
           },
           "imports": [
@@ -171,6 +187,14 @@
               "target": "Package",
               "version": "[9.0.9, )",
               "autoReferenced": true
+            },
+            "sqlite-net-pcl": {
+              "target": "Package",
+              "version": "[1.10.196-beta, )"
+            },
+            "sqlite-net-pcl-ecp": {
+              "target": "Package",
+              "version": "[1.3.3, )"
             }
           },
           "imports": [
