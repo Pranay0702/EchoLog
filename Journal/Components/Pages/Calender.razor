@@ -1,0 +1,196 @@
+@page "/calendar"
+@inject Journal.Data.AppDatabase Database
+
+<h1>Calendar</h1>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <button class="btn btn-outline-secondary" @onclick="PrevMonth">Prev</button>
+            <div class="fw-semibold fs-5">@MonthStart.ToString("MMMM yyyy")</div>
+            <button class="btn btn-outline-secondary" @onclick="NextMonth">Next</button>
+        </div>
+
+        <div class="calendar-grid calendar-header text-muted small mb-1">
+            @foreach (var name in DayNames)
+            {
+                <div class="calendar-cell calendar-dow">@name</div>
+            }
+        </div>
+
+        <div class="calendar-grid calendar-body">
+            @foreach (var cell in Cells)
+            {
+                var classes = "calendar-cell calendar-day";
+                if (!cell.InMonth) classes += " is-outside";
+                if (cell.IsToday) classes += " is-today";
+                if (cell.HasEntry) classes += " has-entry";
+                if (cell.Date == SelectedDate) classes += " is-selected";
+
+                <button class="@classes" @onclick="() => SelectDay(cell.Date)">
+                    <div class="calendar-day-number">@cell.Date.Day</div>
+                    @if (cell.HasEntry)
+                    {
+                        <div class="calendar-dot" aria-hidden="true"></div>
+                    }
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+    <div class="text-muted">Selected:</div>
+    <div class="fw-semibold">@SelectedDate.ToString("D")</div>
+    <button class="btn btn-sm btn-outline-secondary ms-auto" @onclick="GoToToday">Jump to today</button>
+</div>
+
+<EntryEditor Entry="CurrentEntry"
+            OnSave="SaveCurrent"
+            OnDelete="DeleteCurrent"
+            ShowDelete="@(CurrentEntry.Id != 0)"
+            TagSuggestions="TagSuggestions" />
+
+@code {
+    private sealed record CalendarCell(DateOnly Date, bool InMonth, bool IsToday, bool HasEntry);
+
+    private static readonly string[] DayNames = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+
+    private DateOnly MonthStart { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly SelectedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+    private Journal.Models.JournalEntry CurrentEntry { get; set; } = new();
+
+    private HashSet<DateOnly> EntryDates { get; set; } = new();
+    private List<string> TagSuggestions { get; set; } = new();
+
+    private List<CalendarCell> Cells { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadDatesAsync();
+        BuildCells();
+        await LoadEntryAsync(SelectedDate);
+    }
+
+    private async Task ReloadDatesAsync()
+    {
+        var entries = await Database.GetEntriesAsync();
+        EntryDates = entries
+            .Select(e => DateOnly.FromDateTime(e.EntryDate.Date))
+            .ToHashSet();
+        TagSuggestions = entries
+            .SelectMany(e => (e.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(t => t.Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t)
+            .ToList();
+    }
+
+    private void BuildCells()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var first = MonthStart;
+
+        // Monday-start offset
+        var offset = ((int)first.DayOfWeek + 6) % 7;
+        var gridStart = first.AddDays(-offset);
+
+        var cells = new List<CalendarCell>(capacity: 42);
+        for (var i = 0; i < 42; i++)
+        {
+            var d = gridStart.AddDays(i);
+            cells.Add(new CalendarCell(
+                Date: d,
+                InMonth: d.Month == MonthStart.Month && d.Year == MonthStart.Year,
+                IsToday: d == today,
+                HasEntry: EntryDates.Contains(d)));
+        }
+
+        Cells = cells;
+    }
+
+    private async Task SelectDay(DateOnly date)
+    {
+        SelectedDate = date;
+        await LoadEntryAsync(date);
+    }
+
+    private async Task LoadEntryAsync(DateOnly date)
+    {
+        var existing = await Database.GetEntryByDateAsync(date);
+        if (existing is not null)
+        {
+            CurrentEntry = existing;
+            if (string.IsNullOrWhiteSpace(CurrentEntry.PrimaryMood))
+                CurrentEntry.PrimaryMood = "Happy";
+            return;
+        }
+
+        CurrentEntry = new Journal.Models.JournalEntry
+        {
+            EntryDate = date.ToDateTime(TimeOnly.MinValue),
+            Title = date.ToString("D"),
+            Content = "",
+            PrimaryMood = "Happy",
+            SecondaryMoods = "",
+            Tags = ""
+        };
+    }
+
+    private async Task SaveCurrent()
+    {
+        var secondary = (CurrentEntry.SecondaryMoods ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+
+        var tags = (CurrentEntry.Tags ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+
+        CurrentEntry = await Database.SaveDailyEntryAsync(
+            date: SelectedDate,
+            title: CurrentEntry.Title,
+            content: CurrentEntry.Content,
+            primaryMood: CurrentEntry.PrimaryMood,
+            secondaryMoods: secondary,
+            tags: tags);
+
+        EntryDates.Add(SelectedDate);
+        BuildCells();
+        StateHasChanged();
+    }
+
+    private async Task DeleteCurrent()
+    {
+        if (CurrentEntry.Id == 0)
+            return;
+
+        await Database.DeleteEntryAsync(CurrentEntry);
+        EntryDates.Remove(SelectedDate);
+        BuildCells();
+        await LoadEntryAsync(SelectedDate);
+    }
+
+    private void PrevMonth()
+    {
+        MonthStart = MonthStart.AddMonths(-1);
+        BuildCells();
+    }
+
+    private void NextMonth()
+    {
+        MonthStart = MonthStart.AddMonths(1);
+        BuildCells();
+    }
+
+    private async Task GoToToday()
+    {
+        SelectedDate = DateOnly.FromDateTime(DateTime.Today);
+        MonthStart = new DateOnly(SelectedDate.Year, SelectedDate.Month, 1);
+        await ReloadDatesAsync();
+        BuildCells();
+        await LoadEntryAsync(SelectedDate);
+    }
+}

@@ -1,0 +1,129 @@
+@page "/analytics"
+@inject Journal.Data.AppDatabase Database
+@inject Journal.Data.AnalyticsService Analytics
+
+<h1>Analytics & Insights</h1>
+
+@if (IsLoading)
+{
+    <p class="text-muted">Loading…</p>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Mood distribution</h5>
+                    @if (Snapshot.MoodCounts.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No data yet. Create a few entries to see insights.</p>
+                    }
+                    else
+                    {
+                        @foreach (var item in Snapshot.MoodCounts.Take(10))
+                        {
+                            var pct = TotalMoodCount == 0 ? 0 : (int)Math.Round(item.Count * 100.0 / TotalMoodCount);
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between small">
+                                    <span class="fw-semibold">@item.Key</span>
+                                    <span class="text-muted">@item.Count (@pct%)</span>
+                                </div>
+                                <div class="progress" style="height: 10px;">
+                                    <div class="progress-bar" role="progressbar" style="width: @pct%"></div>
+                                </div>
+                            </div>
+                        }
+                        <div class="text-muted small mt-2">
+                            Includes primary + secondary moods.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Most used tags</h5>
+                    @if (Snapshot.TagCounts.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No tags yet.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                <tr>
+                                    <th>Tag</th>
+                                    <th class="text-end">Count</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @foreach (var t in Snapshot.TagCounts.Take(15))
+                                {
+                                    <tr>
+                                        <td>@t.Key</td>
+                                        <td class="text-end">@t.Count</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Word count trend (last @TrendDays days)</h5>
+                    @if (Snapshot.WordCountTrend.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No entries yet.</p>
+                    }
+                    else
+                    {
+                        <div class="wc-chart">
+                            @foreach (var p in Snapshot.WordCountTrend)
+                            {
+                                var height = MaxWords == 0 ? 0 : (int)Math.Round(p.Words * 100.0 / MaxWords);
+                                <div class="wc-bar" title="@p.Date: @p.Words words">
+                                    <div class="wc-bar-fill" style="height: @height%"></div>
+                                </div>
+                            }
+                        </div>
+                        <div class="d-flex justify-content-between text-muted small mt-2">
+                            <span>@Snapshot.WordCountTrend.First().Date.ToString("MMM d")</span>
+                            <span>Max: @MaxWords words/day</span>
+                            <span>@Snapshot.WordCountTrend.Last().Date.ToString("MMM d")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsLoading { get; set; } = true;
+
+    private const int TrendDays = 30;
+
+    private Journal.Data.AnalyticsService.AnalyticsSnapshot Snapshot { get; set; } =
+        new(Array.Empty<Journal.Data.AnalyticsService.CountItem>(),
+            Array.Empty<Journal.Data.AnalyticsService.CountItem>(),
+            Array.Empty<Journal.Data.AnalyticsService.WordCountPoint>());
+
+    private int TotalMoodCount => Snapshot.MoodCounts.Sum(x => x.Count);
+    private int MaxWords => Snapshot.WordCountTrend.Count == 0 ? 0 : Snapshot.WordCountTrend.Max(x => x.Words);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var entries = await Database.GetEntriesAsync();
+        Snapshot = Analytics.BuildSnapshot(entries, trendDays: TrendDays);
+        IsLoading = false;
+    }
+}

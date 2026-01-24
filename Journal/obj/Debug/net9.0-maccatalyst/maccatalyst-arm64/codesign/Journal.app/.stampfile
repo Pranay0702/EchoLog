@@ -1,0 +1,1 @@
+-v --force --timestamp=none --sign - --entitlements /Users/pranay/Documents/Year3/sem1/applicationDevelopment/Journal/Journal/obj/Debug/net9.0-maccatalyst/maccatalyst-arm64/Entitlements.xcent /Users/pranay/Documents/Year3/sem1/applicationDevelopment/Journal/Journal/bin/Debug/net9.0-maccatalyst/maccatalyst-arm64/Journal.app

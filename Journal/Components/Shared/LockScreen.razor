@@ -1,0 +1,65 @@
+@inject Journal.Data.SecurityService Security
+@inject Journal.Services.AppState AppState
+
+@if (AppState.LockEnabled && AppState.HasPin && !AppState.IsUnlocked)
+{
+    <div class="lock-overlay">
+        <div class="lock-card card">
+            <div class="card-body">
+                <h4 class="card-title mb-2">Journal locked</h4>
+                <p class="text-muted mb-3">Enter your PIN to unlock.</p>
+
+                <input class="form-control mb-2"
+                       type="password"
+                       inputmode="numeric"
+                       autocomplete="off"
+                       placeholder="PIN"
+                       @bind="Pin"
+                       @bind:event="oninput" />
+
+                @if (!string.IsNullOrWhiteSpace(Error))
+                {
+                    <div class="alert alert-danger py-2 mb-2">@Error</div>
+                }
+
+                <button class="btn btn-primary w-100" @onclick="Unlock" disabled="@IsBusy">
+                    Unlock
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string Pin { get; set; } = "";
+    private string? Error { get; set; }
+    private bool IsBusy { get; set; }
+
+    private async Task Unlock()
+    {
+        if (IsBusy)
+            return;
+
+        IsBusy = true;
+        Error = null;
+
+        try
+        {
+            var ok = await Security.VerifyPinAsync(Pin);
+            if (!ok)
+            {
+                Error = "Incorrect PIN.";
+                Pin = "";
+                return;
+            }
+
+            AppState.Unlock();
+            Pin = "";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+}
+

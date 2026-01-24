@@ -1,0 +1,300 @@
+@page "/settings"
+@inject Journal.Data.AppDatabase Database
+@inject Journal.Data.SecurityService Security
+@inject Journal.Services.PdfExportService Pdf
+@inject Journal.Services.AppState AppState
+
+<h1>Settings</h1>
+
+@if (IsLoading)
+{
+    <p class="text-muted">Loading…</p>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Appearance</h5>
+
+                    <label class="form-label">Theme</label>
+                    <select class="form-select" @bind="Theme">
+                        <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                        <option value="ocean">Ocean</option>
+                    </select>
+
+                    <div class="mt-3">
+                        <label class="form-label">Entries per page</label>
+                        <input class="form-control" type="number" min="5" max="50" step="1" @bind="PageSize" />
+                        <div class="form-text">Used for the paginated journal list on Home.</div>
+                    </div>
+
+                    <button class="btn btn-primary mt-3" @onclick="SaveAppearance">
+                        Save appearance
+                    </button>
+
+                    @if (!string.IsNullOrWhiteSpace(ThemeMessage))
+                    {
+                        <div class="alert alert-success py-2 mt-2 mb-0">@ThemeMessage</div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Security & Privacy</h5>
+
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch"
+                               checked="@LockEnabled"
+                               @onchange="OnLockToggled" />
+                        <label class="form-check-label">Require PIN to open the journal</label>
+                    </div>
+
+                    @if (!HasPin)
+                    {
+                        <div class="alert alert-warning py-2 mt-2">
+                            No PIN set yet. Set one below to enable protection.
+                        </div>
+                    }
+
+                    <div class="mt-3">
+                        <label class="form-label">Set / change PIN</label>
+                        <input class="form-control mb-2" type="password" inputmode="numeric" placeholder="New PIN (min 4)"
+                               @bind="NewPin" @bind:event="oninput" />
+                        <input class="form-control mb-2" type="password" inputmode="numeric" placeholder="Confirm PIN"
+                               @bind="ConfirmPin" @bind:event="oninput" />
+                        <button class="btn btn-primary" @onclick="SavePin" disabled="@IsBusyPin">
+                            Save PIN
+                        </button>
+                        @if (HasPin)
+                        {
+                            <button class="btn btn-outline-danger ms-2" @onclick="RemovePin" disabled="@IsBusyPin">
+                                Remove PIN
+                            </button>
+                            <button class="btn btn-outline-secondary ms-2" @onclick="AppState.Lock">
+                                Lock now
+                            </button>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(SecurityMessage))
+                    {
+                        <div class="alert alert-success py-2 mt-2 mb-0">@SecurityMessage</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(SecurityError))
+                    {
+                        <div class="alert alert-danger py-2 mt-2 mb-0">@SecurityError</div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Export journals (PDF)</h5>
+
+                    <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <div>
+                            <label class="form-label">From</label>
+                            <input class="form-control" type="date" value="@ExportFromString" @onchange="OnExportFromChanged" />
+                        </div>
+                        <div>
+                            <label class="form-label">To</label>
+                            <input class="form-control" type="date" value="@ExportToString" @onchange="OnExportToChanged" />
+                        </div>
+                        <div class="ms-auto">
+                            <button class="btn btn-primary" @onclick="ExportPdf" disabled="@IsBusyExport">
+                                Export PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(ExportPath))
+                    {
+                        <div class="alert alert-success py-2 mt-3">
+                            Saved to: <code>@ExportPath</code>
+                            <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="OpenExport">Open</button>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(ExportError))
+                    {
+                        <div class="alert alert-danger py-2 mt-3 mb-0">@ExportError</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsLoading { get; set; } = true;
+
+    private string Theme { get; set; } = "light";
+    private int PageSize { get; set; } = 10;
+
+    private string? ThemeMessage { get; set; }
+
+    private bool LockEnabled { get; set; }
+    private bool HasPin { get; set; }
+    private string NewPin { get; set; } = "";
+    private string ConfirmPin { get; set; } = "";
+    private bool IsBusyPin { get; set; }
+    private string? SecurityMessage { get; set; }
+    private string? SecurityError { get; set; }
+
+    private DateOnly ExportFrom { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddDays(-7));
+    private DateOnly ExportTo { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    private bool IsBusyExport { get; set; }
+    private string? ExportPath { get; set; }
+    private string? ExportError { get; set; }
+
+    private string ExportFromString => ExportFrom.ToString("yyyy-MM-dd");
+    private string ExportToString => ExportTo.ToString("yyyy-MM-dd");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await Database.GetSettingsAsync();
+        Theme = settings.Theme;
+        PageSize = settings.PageSize <= 0 ? 10 : settings.PageSize;
+        LockEnabled = settings.LockEnabled;
+        HasPin = await Security.HasPinAsync();
+
+        AppState.Initialize(Theme, PageSize, LockEnabled, HasPin);
+        IsLoading = false;
+    }
+
+    private async Task SaveAppearance()
+    {
+        var settings = await Database.GetSettingsAsync();
+        settings.Theme = Theme;
+        settings.PageSize = Math.Clamp(PageSize, 5, 50);
+        await Database.UpsertSettingsAsync(settings);
+
+        ThemeMessage = "Saved.";
+        AppState.SetTheme(settings.Theme);
+        AppState.SetPageSize(settings.PageSize);
+    }
+
+    private async Task OnLockToggled(ChangeEventArgs e)
+    {
+        var enabled = (bool?)e.Value == true;
+        LockEnabled = enabled;
+        await Security.SetLockEnabledAsync(enabled);
+
+        HasPin = await Security.HasPinAsync();
+        AppState.SetLockState(LockEnabled, HasPin);
+        if (LockEnabled && HasPin)
+            AppState.Lock();
+    }
+
+    private async Task SavePin()
+    {
+        if (IsBusyPin) return;
+        IsBusyPin = true;
+        SecurityMessage = null;
+        SecurityError = null;
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(NewPin) || NewPin.Length < 4)
+                throw new Exception("PIN must be at least 4 characters.");
+            if (NewPin != ConfirmPin)
+                throw new Exception("PIN confirmation does not match.");
+
+            await Security.SetPinAsync(NewPin);
+            HasPin = true;
+            LockEnabled = true;
+
+            AppState.SetLockState(LockEnabled, HasPin);
+            AppState.Lock();
+
+            NewPin = "";
+            ConfirmPin = "";
+            SecurityMessage = "PIN saved. Journal is now locked.";
+        }
+        catch (Exception ex)
+        {
+            SecurityError = ex.Message;
+        }
+        finally
+        {
+            IsBusyPin = false;
+        }
+    }
+
+    private async Task RemovePin()
+    {
+        if (IsBusyPin) return;
+        IsBusyPin = true;
+        SecurityMessage = null;
+        SecurityError = null;
+
+        try
+        {
+            await Security.ClearPinAsync();
+            HasPin = false;
+            LockEnabled = false;
+            AppState.SetLockState(LockEnabled, HasPin);
+            SecurityMessage = "PIN removed.";
+        }
+        catch (Exception ex)
+        {
+            SecurityError = ex.Message;
+        }
+        finally
+        {
+            IsBusyPin = false;
+        }
+    }
+
+    private void OnExportFromChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var d))
+            ExportFrom = d;
+    }
+
+    private void OnExportToChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var d))
+            ExportTo = d;
+    }
+
+    private async Task ExportPdf()
+    {
+        if (IsBusyExport) return;
+        IsBusyExport = true;
+        ExportError = null;
+        ExportPath = null;
+
+        try
+        {
+            if (ExportFrom > ExportTo)
+                throw new Exception("From date must be before To date.");
+
+            var entries = await Database.GetEntriesInRangeAsync(ExportFrom, ExportTo);
+            var path = await Pdf.ExportEntriesToAppStorageAsync(entries, ExportFrom, ExportTo);
+
+            ExportPath = path;
+        }
+        catch (Exception ex)
+        {
+            ExportError = ex.Message;
+        }
+        finally
+        {
+            IsBusyExport = false;
+        }
+    }
+
+    private async Task OpenExport()
+    {
+        if (!string.IsNullOrWhiteSpace(ExportPath))
+            await Pdf.TryOpenAsync(ExportPath);
+    }
+}

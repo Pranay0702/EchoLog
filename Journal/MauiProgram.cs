@@ -1,5 +1,6 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Journal.Data;
+using Journal.Services;
 
 namespace Journal;
 
@@ -8,7 +9,6 @@ public static class MauiProgram
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
-
         builder
             .UseMauiApp<App>()
             .ConfigureFonts(fonts =>
@@ -18,13 +18,18 @@ public static class MauiProgram
 
         builder.Services.AddMauiBlazorWebView();
 
-        // ✅ REGISTER SQLITE DATABASE HERE
         builder.Services.AddSingleton<AppDatabase>(sp =>
         {
             var path = Path.Combine(
                 FileSystem.AppDataDirectory, "journal.db");
             return new AppDatabase(path);
         });
+
+        builder.Services.AddSingleton<SecurityService>();
+        builder.Services.AddSingleton<AnalyticsService>();
+        builder.Services.AddSingleton<StreakService>();
+        builder.Services.AddSingleton<PdfExportService>();
+        builder.Services.AddSingleton<AppState>();
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

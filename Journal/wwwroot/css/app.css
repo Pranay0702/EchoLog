@@ -1,4 +1,4 @@
-﻿/*#if (SampleContent)*/
+/*#if (SampleContent)*/
 html, body {
     font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
@@ -85,4 +85,135 @@ h1:focus {
     .flex-column, .navbar-brand {
         padding-left: env(safe-area-inset-left);
     }
+
+    body.dark {
+        background: #121212;
+        color: white;
+        
+    }
+
+}
+
+/* Calendar */
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.calendar-dow {
+    text-align: center;
+}
+
+button.calendar-day {
+    appearance: none;
+    border: 1px solid rgba(0,0,0,0.12);
+    background: rgba(255,255,255,0.85);
+    border-radius: 10px;
+    padding: 0.5rem 0.5rem;
+    min-height: 3.25rem;
+    text-align: left;
+    position: relative;
+}
+
+button.calendar-day:hover {
+    border-color: rgba(0,0,0,0.25);
+}
+
+button.calendar-day.is-outside {
+    opacity: 0.45;
+}
+
+button.calendar-day.is-today {
+    border-color: rgba(13, 110, 253, 0.55);
+}
+
+button.calendar-day.is-selected {
+    outline: 2px solid rgba(13, 110, 253, 0.35);
+    outline-offset: 2px;
+}
+
+button.calendar-day.has-entry {
+    border-color: rgba(25, 135, 84, 0.45);
+    background: rgba(25, 135, 84, 0.06);
+}
+
+.calendar-day-number {
+    font-weight: 600;
+}
+
+.calendar-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(25, 135, 84, 0.9);
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+}
+
+/* Word count mini chart */
+.wc-chart {
+    display: flex;
+    gap: 2px;
+    height: 120px;
+    align-items: flex-end;
+}
+
+.wc-bar {
+    flex: 1 1 0;
+    background: rgba(0,0,0,0.06);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.wc-bar-fill {
+    width: 100%;
+    background: rgba(13, 110, 253, 0.85);
+    border-radius: 3px;
+}
+
+/* Themes (applied to MainLayout `.page`) */
+.page.theme-light {
+    background: #ffffff;
+    color: #212529;
+}
+
+.page.theme-dark {
+    background: #121212;
+    color: #f1f1f1;
+}
+
+.page.theme-dark .card,
+.page.theme-dark .list-group-item {
+    background: #1e1e1e;
+    color: #f1f1f1;
+    border-color: rgba(255,255,255,0.12);
+}
+
+.page.theme-dark .text-muted {
+    color: rgba(255,255,255,0.65) !important;
+}
+
+.page.theme-ocean {
+    background: linear-gradient(180deg, #e8f4ff 0%, #ffffff 40%);
+    color: #0b2239;
+}
+
+/* Lock overlay */
+.lock-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.lock-card {
+    width: 100%;
+    max-width: 380px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
 }

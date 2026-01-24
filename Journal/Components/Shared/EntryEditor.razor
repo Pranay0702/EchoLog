@@ -1,0 +1,182 @@
+@using Journal.Models
+@using Markdig
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+            <div class="flex-grow-1">
+                <label class="form-label">Title</label>
+                <input class="form-control" @bind="Entry.Title" placeholder="Optional title (defaults to date)" />
+            </div>
+
+            <div class="ms-auto d-flex gap-2">
+                <button class="btn btn-primary" @onclick="OnSaveClicked" disabled="@IsSaveDisabled">
+                    Save
+                </button>
+                @if (ShowDelete)
+                {
+                    <button class="btn btn-outline-danger" @onclick="OnDeleteClicked">
+                        Delete
+                    </button>
+                }
+            </div>
+        </div>
+
+        <MoodSelector PrimaryMood="@PrimaryMood"
+                      PrimaryMoodChanged="OnPrimaryMoodChanged"
+                      SecondaryMoods="@SecondaryMoodList"
+                      SecondaryMoodsChanged="OnSecondaryMoodsChanged" />
+
+        <div class="mb-3">
+            <label class="form-label">Tags</label>
+            <input class="form-control"
+                   value="@TagsInput"
+                   @oninput="OnTagsInputChanged"
+                   placeholder="Comma separated (e.g., Work, Health, Study)" />
+            <div class="form-text">Tags can be custom; they’re used for filtering and analytics.</div>
+            @if (SuggestedTags.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    @foreach (var t in SuggestedTags)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => AddTag(t)">
+                            + @t
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="mb-2">
+            <label class="form-label">Write (Markdown supported)</label>
+            <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Markdown toolbar">
+                <button type="button" class="btn btn-outline-secondary" @onclick='@(() => Insert("**bold**"))'>Bold</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick='@(() => Insert("*italic*"))'>Italic</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick='@(() => Insert("\n# Heading\n"))'>Heading</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick='@(() => Insert("\n- List item\n"))'>List</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick='@(() => Insert("[link text](https://example.com)"))'>Link</button>
+            </div>
+
+            <textarea class="form-control font-monospace"
+                      rows="10"
+                      @bind="Entry.Content"
+                      placeholder="Write your entry..."></textarea>
+        </div>
+
+        <h5 class="mt-3">Preview</h5>
+        <div class="markdown-preview border rounded p-3 bg-body">
+            @((MarkupString)Markdown.ToHtml(Entry.Content ?? string.Empty, _pipeline))
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly MarkdownPipeline _pipeline =
+        new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
+
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+
+    // These are stored in `Entry.PrimaryMood` / `Entry.SecondaryMoods`, but we keep UI-friendly state too.
+    private string PrimaryMood { get; set; } = "Happy";
+    private List<string> SecondaryMoodList { get; set; } = new();
+
+    private string TagsInput { get; set; } = "";
+
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+    [Parameter] public bool ShowDelete { get; set; } = true;
+    [Parameter] public IReadOnlyList<string> TagSuggestions { get; set; } = Array.Empty<string>();
+
+    private bool IsSaveDisabled => string.IsNullOrWhiteSpace(Entry.Content) || string.IsNullOrWhiteSpace(PrimaryMood);
+
+    protected override void OnParametersSet()
+    {
+        PrimaryMood = string.IsNullOrWhiteSpace(Entry.PrimaryMood) ? "Happy" : Entry.PrimaryMood;
+        SecondaryMoodList = (Entry.SecondaryMoods ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(2)
+            .ToList();
+
+        TagsInput = Entry.Tags ?? string.Empty;
+    }
+
+    private List<string> SuggestedTags =>
+        Journal.Models.Tag.DefaultTags
+            .Concat(TagSuggestions ?? Array.Empty<string>())
+            .Select(t => t.Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t)
+            .Take(12)
+            .Where(t => !(Entry.Tags ?? "").Contains(t, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    private void Insert(string snippet)
+    {
+        Entry.Content = (Entry.Content ?? string.Empty) + snippet;
+    }
+
+    private Task OnPrimaryMoodChanged(string mood)
+    {
+        PrimaryMood = mood;
+        Entry.PrimaryMood = mood;
+        // Remove it from secondary list if present.
+        SecondaryMoodList.RemoveAll(m => string.Equals(m, mood, StringComparison.OrdinalIgnoreCase));
+        Entry.SecondaryMoods = string.Join(", ", SecondaryMoodList);
+        return Task.CompletedTask;
+    }
+
+    private Task OnSecondaryMoodsChanged(List<string> moods)
+    {
+        SecondaryMoodList = moods
+            .Where(m => !string.Equals(m, PrimaryMood, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(2)
+            .ToList();
+
+        Entry.SecondaryMoods = string.Join(", ", SecondaryMoodList);
+        return Task.CompletedTask;
+    }
+
+    private void OnTagsInputChanged(ChangeEventArgs e)
+    {
+        TagsInput = e.Value?.ToString() ?? string.Empty;
+        Entry.Tags = NormalizeCommaList(TagsInput);
+    }
+
+    private void AddTag(string tag)
+    {
+        var current = Entry.Tags ?? string.Empty;
+        Entry.Tags = NormalizeCommaList(string.IsNullOrWhiteSpace(current) ? tag : $"{current}, {tag}");
+        TagsInput = Entry.Tags;
+    }
+
+    private static string NormalizeCommaList(string input)
+    {
+        var parts = input
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return string.Join(", ", parts);
+    }
+
+    private async Task OnSaveClicked()
+    {
+        Entry.PrimaryMood = PrimaryMood;
+        Entry.SecondaryMoods = string.Join(", ", SecondaryMoodList);
+        Entry.Tags = NormalizeCommaList(TagsInput);
+
+        if (OnSave.HasDelegate)
+            await OnSave.InvokeAsync();
+    }
+
+    private async Task OnDeleteClicked()
+    {
+        if (OnDelete.HasDelegate)
+            await OnDelete.InvokeAsync();
+    }
+}

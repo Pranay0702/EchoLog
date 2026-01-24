@@ -1,10 +1,11 @@
 {
   "version": 2,
-  "dgSpecHash": "Xwrmmt/yn7E=",
+  "dgSpecHash": "tamulIfBW4Q=",
   "success": true,
   "projectFilePath": "/Users/pranay/Documents/Year3/sem1/applicationDevelopment/Journal/Journal/Journal.csproj",
   "expectedPackageFiles": [
     "/Users/pranay/.nuget/packages/googlegson/2.13.0.1/googlegson.2.13.0.1.nupkg.sha512",
+    "/Users/pranay/.nuget/packages/markdig/0.44.0/markdig.0.44.0.nupkg.sha512",
     "/Users/pranay/.nuget/packages/microsoft.aspnetcore.authorization/9.0.9/microsoft.aspnetcore.authorization.9.0.9.nupkg.sha512",
     "/Users/pranay/.nuget/packages/microsoft.aspnetcore.components/9.0.9/microsoft.aspnetcore.components.9.0.9.nupkg.sha512",
     "/Users/pranay/.nuget/packages/microsoft.aspnetcore.components.analyzers/9.0.9/microsoft.aspnetcore.components.analyzers.9.0.9.nupkg.sha512",
@@ -40,6 +41,7 @@
     "/Users/pranay/.nuget/packages/microsoft.maui.graphics/9.0.120/microsoft.maui.graphics.9.0.120.nupkg.sha512",
     "/Users/pranay/.nuget/packages/microsoft.maui.resizetizer/9.0.120/microsoft.maui.resizetizer.9.0.120.nupkg.sha512",
     "/Users/pranay/.nuget/packages/microsoft.net.illink.tasks/9.0.9/microsoft.net.illink.tasks.9.0.9.nupkg.sha512",
+    "/Users/pranay/.nuget/packages/questpdf/2025.12.3/questpdf.2025.12.3.nupkg.sha512",
     "/Users/pranay/.nuget/packages/sqlite-net-pcl/1.10.196-beta/sqlite-net-pcl.1.10.196-beta.nupkg.sha512",
     "/Users/pranay/.nuget/packages/sqlite-net-pcl-ecp/1.3.3/sqlite-net-pcl-ecp.1.3.3.nupkg.sha512",
     "/Users/pranay/.nuget/packages/sqlitepclraw.bundle_green/2.1.2/sqlitepclraw.bundle_green.2.1.2.nupkg.sha512",

@@ -1,6 +1,10 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject Journal.Data.AppDatabase Database
+@inject Journal.Data.SecurityService Security
+@inject Journal.Services.AppState AppState
 
-<div class="page">
+<div class="page theme-@AppState.Theme">
     <div class="sidebar">
         <NavMenu/>
     </div>
@@ -8,6 +12,10 @@
     <main>
         <div class="top-row px-4">
             <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            @if (AppState.LockEnabled && AppState.HasPin)
+            {
+                <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="AppState.Lock">Lock</button>
+            }
         </div>
 
         <article class="content px-4">
@@ -15,3 +23,23 @@
         </article>
     </main>
 </div>
+
+<LockScreen />
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await Database.GetSettingsAsync();
+        var hasPin = await Security.HasPinAsync();
+        AppState.Initialize(settings.Theme, settings.PageSize, settings.LockEnabled, hasPin);
+
+        AppState.Changed += OnAppStateChanged;
+    }
+
+    private void OnAppStateChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        AppState.Changed -= OnAppStateChanged;
+    }
+}
