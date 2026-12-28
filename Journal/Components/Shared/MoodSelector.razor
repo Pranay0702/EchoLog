@@ -1,13 +1,13 @@
 <fieldset class="field">
-    <legend class="label">Primary mood</legend>
+    <legend class="label">Mood</legend>
     <div class="mood-groups">
         @foreach (var (group, moods) in Mood.Categories)
         {
-            <div class="chips" role="group" aria-label="@group">
+            <div class="faces" role="group" aria-label="@group">
                 @foreach (var mood in moods)
                 {
-                    <button type="button" class="chip tone-@Mood.Tone(mood)" aria-pressed="@Pressed(mood == Primary)"
-                            @onclick="() => PickPrimary(mood)"><span aria-hidden="true">@Mood.Emoji(mood)</span> @mood</button>
+                    <button type="button" class="face tone-@Mood.Tone(mood)" aria-pressed="@Pressed(mood == Primary)"
+                            @onclick="() => PickPrimary(mood)"><span aria-hidden="true">@Mood.Emoji(mood)</span>@mood</button>
                 }
             </div>
         }
@@ -15,12 +15,12 @@
 </fieldset>
 
 <fieldset class="field">
-    <legend class="label">Secondary moods <span class="muted">(up to @MaxSecondary)</span></legend>
+    <legend class="label">Also feeling <span class="muted">(up to @MaxSecondary)</span></legend>
     <div class="chips">
         @foreach (var mood in Mood.All.Where(m => m != Primary))
         {
             var on = Secondary.Contains(mood);
-            <button type="button" class="chip chip-small tone-@Mood.Tone(mood)" aria-pressed="@Pressed(on)"
+            <button type="button" class="chip tone-@Mood.Tone(mood)" aria-pressed="@Pressed(on)"
                     disabled="@(!on && Secondary.Count >= MaxSecondary)"
                     @onclick="() => ToggleSecondary(mood)">@mood</button>
         }

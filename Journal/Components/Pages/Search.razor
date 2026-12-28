@@ -1,20 +1,12 @@
 @page "/search"
 @inherits EntriesPage
-@inject AppState AppState
 
-<header class="page-head">
-    <div>
-        <h1 tabindex="-1">Search</h1>
-        <div class="subtitle">Find entries by text, mood, tag, category or date.</div>
-    </div>
-</header>
+<div class="page page-narrow">
+<header class="page-head"><h1 tabindex="-1">Search</h1></header>
 
-@if (Entries is null)
+@if (Entries is not null)
 {
-    return;
-}
-
-<section class="card filters">
+<section class="filters">
     <div class="filter-search">
         <Icon Name="search" />
         <input class="input" type="search" aria-label="Search titles and content" placeholder="Search titles and content"
@@ -47,8 +39,8 @@
             }
         </select>
     </label>
-    <label>From <input class="input" type="date" value="@_from" @onchange="e => Filter(() => _from = Text(e))" /></label>
-    <label>To <input class="input" type="date" value="@_to" @onchange="e => Filter(() => _to = Text(e))" /></label>
+    <label class="date @(_from == "" ? "is-empty" : "")">From <input class="input" type="date" value="@_from" @onchange="e => Filter(() => _from = Text(e))" /></label>
+    <label class="date @(_to == "" ? "is-empty" : "")">To <input class="input" type="date" value="@_to" @onchange="e => Filter(() => _to = Text(e))" /></label>
 </section>
 
 <div class="section-head">
@@ -61,24 +53,21 @@
 
 @if (_matches.Count == 0)
 {
-    <div class="card empty">
+    <div class="empty">
         <h2>@(HasFilters ? "No entries match" : "No entries yet")</h2>
         <p>@(HasFilters ? "Try different words, or clear the filters." : "Entries you write will be listed here.")</p>
     </div>
-    return;
 }
-
-<div class="card entry-list">
-    @foreach (var entry in _matches.Skip(_page * AppState.PageSize).Take(AppState.PageSize))
-    {
-        <EntryItem @key="entry.Id" Entry="entry" />
-    }
+else
+{
+    <EntryList @ref="_list" Entries="_matches" />
+}
+}
 </div>
-<Pager @bind-Page="_page" ItemCount="_matches.Count" PageSize="AppState.PageSize" />
 
 @code {
     private List<JournalEntry> _matches = [];
-    private int _page;
+    private EntryList? _list;
     private string _search = "", _mood = "", _tag = "", _category = "", _from = "", _to = "";
 
     private bool HasFilters => (_search + _mood + _tag + _category + _from + _to).Length > 0;
@@ -91,7 +80,7 @@
     private void Filter(Action change)
     {
         change();
-        _page = 0;
+        _list?.ToFirstPage();
         OnEntriesLoaded();
     }
 

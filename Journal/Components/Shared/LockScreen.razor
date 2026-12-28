@@ -1,9 +1,9 @@
 @inject SecurityService Security
 @inject AppState AppState
 
-<div class="lock">
+<div class="lock scene-night">
+    <Scene />
     <form class="lock-panel" @onsubmit="Unlock">
-        <Icon Name="lock" />
         <h1>EchoLog is locked</h1>
         <label class="label" for="pin">Enter your PIN</label>
         <input id="pin" class="input" type="password" autocomplete="off" @ref="_input"

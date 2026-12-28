@@ -1,24 +1,24 @@
 @page "/"
 @inherits EntriesPage
 @inject StreakService Streaks
-@inject PdfExportService Pdf
 @inject AppState AppState
 
-<header class="page-head">
-    <div>
-        <h1 tabindex="-1">Welcome back</h1>
-        <div class="subtitle"><Icon Name="calendar" />@Today.ToString("dddd, d MMMM yyyy")</div>
+<header class="hero scene-@(AppState.Theme == "dark" ? "night" : TimeOfDay)">
+    <Scene />
+    <div class="hero-text">
+        <p>Good @(TimeOfDay == "night" ? "evening" : TimeOfDay == "day" ? "afternoon" : TimeOfDay)</p>
+        <h1 tabindex="-1">@Today.ToString("dddd, d MMMM")</h1>
+        <div class="hero-actions">
+            <button class="btn btn-hero" @onclick="() => Editor.Open(Today)"><Icon Name="write" />@(TodayEntry is null ? "Write today's entry" : "Edit today's entry")</button>
+            <div class="quick-moods" role="group" aria-label="How are you feeling?">
+                @foreach (var (label, mood) in Mood.Quick)
+                {
+                    <button aria-pressed="@(TodayEntry is not null && Mood.Tone(TodayEntry.PrimaryMood) == Mood.Tone(mood) ? "true" : "false")"
+                            @onclick="() => Editor.Open(Today, mood)"><span aria-hidden="true">@Mood.Emoji(mood)</span>@label</button>
+                }
+            </div>
+        </div>
     </div>
-    <button class="btn btn-primary btn-large" @onclick="() => Editor.Open(Today)">
-        @if (TodayEntry is null)
-        {
-            <Icon Name="plus" /><span>New Entry</span>
-        }
-        else
-        {
-            <Icon Name="write" /><span>Edit Today's Entry</span>
-        }
-    </button>
 </header>
 
 @if (Entries is null)
@@ -26,119 +26,68 @@
     return;
 }
 
-<div class="home">
-    <div class="home-side">
-        <section class="card">
-            <h2 class="kicker">Writing streaks</h2>
-            <div class="streaks">
-                <div><strong>@_streak.CurrentStreakDays</strong><span>Current days</span></div>
-                <div class="is-best"><strong>@_streak.LongestStreakDays</strong><span>Best streak</span></div>
-            </div>
-            <div class="week" aria-hidden="true">
-                @foreach (var day in Week)
-                {
-                    <span class="@(Entries.Any(e => e.Date == day) ? "is-written" : "") @(day == Today ? "is-today" : "")"><i></i>@day.ToString("ddd")[..1]</span>
-                }
-            </div>
-            <p class="muted small">@GoalText</p>
-        </section>
-
-        <section class="card">
-            <h2 class="kicker">Quick mood</h2>
-            <div class="quick-moods">
-                @foreach (var (label, mood) in Mood.Quick)
-                {
-                    <button aria-pressed="@(TodayEntry is not null && Mood.Tone(TodayEntry.PrimaryMood) == Mood.Tone(mood) ? "true" : "false")"
-                            @onclick="() => Editor.Open(Today, mood)">
-                        <span aria-hidden="true">@Mood.Emoji(mood)</span>@label
-                    </button>
-                }
-            </div>
-        </section>
-
-        <section class="card tip">
-            <h2><Icon Name="tip" />Journaling tip</h2>
-            <p>@Tips[Today.DayOfYear % Tips.Length]</p>
-        </section>
-    </div>
-
+<div class="page home">
     <div class="home-main">
-        <div class="section-head">
-            <h2>Latest entry</h2>
-            <a href="search">View history</a>
-        </div>
-        @if (Entries.FirstOrDefault(e => e.Date <= Today) is { } latest)
+        @if (Latest is { } latest)
         {
-            <article class="latest tone-@Mood.Tone(latest.PrimaryMood)">
-                <div class="hero" aria-hidden="true">
-                    <svg viewBox="0 0 800 180" preserveAspectRatio="xMidYMax slice">
-                        <circle cx="610" cy="66" r="28" />
-                        <path opacity=".25" d="M0 120 130 70l110 45L390 40l140 70 120-40 150 60v50H0z" />
-                        <path opacity=".45" d="M0 150l170-55 130 45 170-60 150 55 180-40v85H0z" />
-                        <path opacity=".8" d="M0 170q200-60 400-20t400-25v55H0z" />
-                    </svg>
-                </div>
-                <div class="latest-body">
-                    <div class="latest-title">
-                        <div>
-                            <h3>@latest.Title</h3>
-                            <div class="muted small">@latest.Date.ToString("d MMM yyyy"), last edited @latest.UpdatedAt.ToLocalTime().ToString("g")</div>
-                        </div>
-                        <span class="mood-tile tone-@Mood.Tone(latest.PrimaryMood)" title="@latest.PrimaryMood">@Mood.Emoji(latest.PrimaryMood)</span>
-                    </div>
-                    <p class="latest-excerpt">@MarkdownText.ToPlain(latest.Content)</p>
-                    <div class="latest-foot">
-                        <div class="entry-tags">
-                            @foreach (var tag in TextList.Parse(latest.Tags).Take(4))
-                            {
-                                <span class="tag">#@tag</span>
-                            }
-                        </div>
-                        @if (PdfExportService.IsSupported)
-                        {
-                            <button class="btn" disabled="@_exporting" @onclick="() => Export(latest)"><Icon Name="download" />Export</button>
-                        }
-                        <button class="btn" @onclick="() => Editor.Open(latest.Date)"><Icon Name="write" />Open</button>
-                    </div>
-                    @if (_error is not null)
-                    {
-                        <div class="notice notice-error" role="alert">@_error</div>
-                    }
-                </div>
-            </article>
+            <h2>Latest entry</h2>
+            <button class="latest" @onclick="() => Editor.Open(latest.Date)">
+                <span class="muted">@latest.Date.ToString("dddd, d MMMM yyyy")</span>
+                <span class="latest-title">@latest.Title</span>
+                <span class="latest-excerpt">@MarkdownText.ToPlain(latest.Content)</span>
+                <EntryMeta Entry="latest" />
+            </button>
 
             var past = Entries.Where(e => e != latest).ToList();
             if (past.Count > 0)
             {
-                <div class="section-head"><h2>Past entries</h2><span class="muted small">@past.Count.ToString("N0") more</span></div>
-                <div class="card entry-list">
-                    @foreach (var entry in past.Skip(_page * AppState.PageSize).Take(AppState.PageSize))
-                    {
-                        <EntryItem @key="entry.Id" Entry="entry" />
-                    }
-                </div>
-                <Pager @bind-Page="_page" ItemCount="past.Count" PageSize="AppState.PageSize" />
+                <h2>Past entries</h2>
+                <EntryList Entries="past" />
             }
         }
         else
         {
-            <div class="card empty">
-                <span class="mood-tile">📝</span>
-                <h2>Start your journal</h2>
-                <p>Your latest entry will show up here once you've written one.</p>
+            <div class="empty">
+                <h2>Your journal starts here</h2>
+                <p>A sentence or two is enough. Entries you write are kept on this device.</p>
                 <button class="btn btn-primary" @onclick="() => Editor.Open(Today)">Write your first entry</button>
             </div>
         }
     </div>
+
+    <aside class="home-side">
+        <section>
+            <h2>This week</h2>
+            <div class="week">
+                @foreach (var day in Week)
+                {
+                    var entry = Entries.FirstOrDefault(e => e.Date == day);
+                    <button class="@(entry is null ? "" : $"is-written tone-{Mood.Tone(entry.PrimaryMood)}") @(day == Today ? "is-today" : "")"
+                            aria-label="@($"{day:dddd d MMMM}, {(entry is null ? "no entry" : entry.PrimaryMood)}")" @onclick="() => Editor.Open(day)">
+                        <span>@day.ToString("ddd")[..1]</span><i>@(entry is null ? day.Day.ToString() : Mood.Emoji(entry.PrimaryMood))</i>
+                    </button>
+                }
+            </div>
+            <p class="muted">@GoalText</p>
+        </section>
+        <section class="streaks">
+            <div><strong>@_streak.CurrentStreakDays</strong>Current streak</div>
+            <div><strong>@_streak.LongestStreakDays</strong>Best streak</div>
+        </section>
+        <section class="tip">
+            <h2>Something to write about</h2>
+            <p>@Tips[Today.DayOfYear % Tips.Length]</p>
+        </section>
+    </aside>
 </div>
 
 @code {
     private static readonly string[] Tips =
     [
         "Name three things you're grateful for today, no matter how small they seem.",
-        "Stuck? Describe the room you're in, then how it makes you feel.",
+        "Describe the room you're in, then how it makes you feel.",
         "Write about one conversation that stayed with you.",
-        "Two honest sentences are better than a page you never start.",
+        "Write two honest sentences about today.",
         "What drained you today, and what gave you energy?",
         "Write to yourself a year from now. What should they remember?",
         "Pick one moment from today and describe it with all five senses.",
@@ -146,12 +95,20 @@
         "Note one thing you learned today, even a tiny one."
     ];
 
-    private StreakService.StreakSummary _streak = new(0, 0, 0);
-    private int _page;
-    private bool _exporting;
-    private string? _error;
+    private StreakService.StreakSummary _streak = new(0, 0);
+
+    private static string TimeOfDay => DateTime.Now.Hour switch
+    {
+        >= 5 and < 12 => "morning",
+        >= 12 and < 17 => "day",
+        >= 17 and < 20 => "evening",
+        _ => "night"
+    };
 
     private JournalEntry? TodayEntry => Entries?.FirstOrDefault(e => e.Date == Today);
+
+    // Entries can be dated ahead. Those only count as the latest when there's nothing else.
+    private JournalEntry? Latest => Entries!.FirstOrDefault(e => e.Date <= Today) ?? Entries!.LastOrDefault();
 
     // Monday to Sunday of the current week.
     private static IEnumerable<DateOnly> Week =>
@@ -163,27 +120,9 @@
         {
             var left = AppState.WeeklyGoal - Week.Count(d => Entries!.Any(e => e.Date == d));
             return left <= 0 ? $"You reached your goal of {AppState.WeeklyGoal} days this week."
-                : $"{left} more {(left == 1 ? "day" : "days")} to reach your weekly goal of {AppState.WeeklyGoal}.";
+                : $"{left} more {(left == 1 ? "day" : "days")} to reach your goal of {AppState.WeeklyGoal}.";
         }
     }
 
     protected override void OnEntriesLoaded() => _streak = Streaks.Calculate(Entries!);
-
-    private async Task Export(JournalEntry entry)
-    {
-        _exporting = true;
-        _error = null;
-        try
-        {
-            await Pdf.OpenAsync(await Pdf.ExportAsync([entry], entry.Date, entry.Date));
-        }
-        catch (Exception ex)
-        {
-            _error = $"The PDF couldn't be exported. {ex.Message}";
-        }
-        finally
-        {
-            _exporting = false;
-        }
-    }
 }

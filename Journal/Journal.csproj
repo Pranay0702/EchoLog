@@ -13,6 +13,8 @@
         <!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
 
         <OutputType>Exe</OutputType>
+        <!-- Must match ApplicationTitle: the Mac run step opens $(AssemblyName).app. -->
+        <AssemblyName>EchoLog</AssemblyName>
         <RootNamespace>Journal</RootNamespace>
         <UseMaui>true</UseMaui>
         <SingleProject>true</SingleProject>
@@ -56,6 +58,11 @@
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
         <PackageReference Include="QuestPDF" Version="2025.12.3" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
         <PackageReference Include="sqlite-net-pcl" Version="1.10.196-beta" />
+        <!-- Newer than the versions the packages above ask for, which have known security issues. -->
+        <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
+        <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+        <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
+        <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
     </ItemGroup>
 
 </Project>

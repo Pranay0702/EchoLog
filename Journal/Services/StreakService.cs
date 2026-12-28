@@ -4,7 +4,7 @@ namespace Journal.Services;
 
 public sealed class StreakService
 {
-    public sealed record StreakSummary(int CurrentStreakDays, int LongestStreakDays, int MissedDaysLast30);
+    public sealed record StreakSummary(int CurrentStreakDays, int LongestStreakDays);
 
     public StreakSummary Calculate(IEnumerable<JournalEntry> entries, DateOnly? today = null)
     {
@@ -12,24 +12,14 @@ public sealed class StreakService
         var dates = entries.Select(e => e.Date).Where(d => d <= now).ToHashSet();
 
         if (dates.Count == 0)
-            return new StreakSummary(0, 0, 0);
+            return new StreakSummary(0, 0);
 
-        // Today isn't over yet, so an unwritten today neither breaks a streak nor counts as missed.
+        // Today isn't over yet, so an unwritten today doesn't break a streak.
         var current = 0;
         for (var d = dates.Contains(now) ? now : now.AddDays(-1); dates.Contains(d); d = d.AddDays(-1))
             current++;
 
-        // Days before the first entry aren't missed days.
-        var windowStart = now.AddDays(-29);
-        var first = dates.Min();
-        var missed = 0;
-        for (var d = first > windowStart ? first : windowStart; d < now; d = d.AddDays(1))
-        {
-            if (!dates.Contains(d))
-                missed++;
-        }
-
-        return new StreakSummary(current, LongestRun(dates), missed);
+        return new StreakSummary(current, LongestRun(dates));
     }
 
     private static int LongestRun(HashSet<DateOnly> dates)

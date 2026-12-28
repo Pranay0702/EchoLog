@@ -1,6 +1,7 @@
 @page "/calendar"
 @inherits EntriesPage
 
+<div class="page">
 <header class="page-head">
     <div class="month-nav">
         <h1 tabindex="-1">@_month.ToString("MMMM yyyy")</h1>
@@ -8,14 +9,11 @@
         <button class="btn btn-icon" aria-label="Next month" @onclick="() => _month = _month.AddMonths(1)"><Icon Name="right" /></button>
         <button class="btn" @onclick="() => Select(Today)">Today</button>
     </div>
-    <button class="btn btn-primary btn-large" @onclick="() => Editor.Open(_selected)"><Icon Name="@(Selected is null ? "plus" : "write")" /><span>@(Selected is null ? "New Entry" : "Edit Entry")</span></button>
+    <button class="btn btn-primary" @onclick="() => Editor.Open(_selected)"><Icon Name="@(Selected is null ? "plus" : "write")" /><span>@(Selected is null ? "New Entry" : "Edit Entry")</span></button>
 </header>
 
-@if (Entries is null)
+@if (Entries is not null)
 {
-    return;
-}
-
 <div class="calendar-layout">
     <div class="calendar">
         @foreach (var name in DayNames)
@@ -39,8 +37,8 @@
     </div>
 
     <aside class="calendar-side">
-        <section class="card">
-            <h2 class="kicker">Month stats</h2>
+        <section>
+            <h2>This month</h2>
             <dl class="facts">
                 <div><dt>Entries</dt><dd>@MonthEntries.Count</dd></div>
                 <div><dt>Most common mood</dt><dd>@TopMood</dd></div>
@@ -49,22 +47,17 @@
             @if (DaysSoFar > 0)
             {
                 <div class="meter"><i style="width:@Consistency%"></i></div>
-                <p class="muted small">You wrote on @Consistency% of days this month.</p>
+                <p class="muted">You wrote on @Consistency% of days this month.</p>
             }
         </section>
 
-        <section class="card day-panel">
-            <div class="muted small">@_selected.ToString("D")</div>
+        <section class="day-panel">
+            <div class="muted">@_selected.ToString("dddd, d MMMM yyyy")</div>
             @if (Selected is { } selected)
             {
-                <h2>@Mood.Emoji(selected.PrimaryMood) @selected.Title</h2>
+                <h2 class="serif">@selected.Title</h2>
+                <EntryMeta Entry="selected" />
                 <div class="prose">@MarkdownText.ToHtml(selected.Content)</div>
-                <div class="entry-tags">
-                    @foreach (var tag in TextList.Parse(selected.Tags))
-                    {
-                        <span class="tag">#@tag</span>
-                    }
-                </div>
             }
             else
             {
@@ -73,6 +66,8 @@
             }
         </section>
     </aside>
+</div>
+}
 </div>
 
 @code {

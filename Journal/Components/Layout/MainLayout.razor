@@ -12,7 +12,7 @@
     @if (_opened)
     {
         <div class="shell" hidden="@(!AppState.IsUnlocked)" inert="@Editor.IsOpen">
-            <NavMenu CanLock="AppState.CanLock" StorageBytes="_storageBytes" />
+            <NavMenu CanLock="AppState.CanLock" />
             <main>@Body</main>
         </div>
     }
@@ -30,7 +30,6 @@
 @code {
     private bool _opened;
     private string? _theme;
-    private long _storageBytes;
 
     protected override async Task OnInitializedAsync()
     {
@@ -52,13 +51,11 @@
     private void OnAppStateChanged()
     {
         _opened |= AppState.IsInitialized && AppState.IsUnlocked;
-        _storageBytes = Database.SizeInBytes;
         InvokeAsync(StateHasChanged);
     }
 
     private void OnEditorChanged()
     {
-        _storageBytes = Database.SizeInBytes;
         InvokeAsync(async () =>
         {
             StateHasChanged();

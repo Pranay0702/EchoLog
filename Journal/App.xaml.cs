@@ -9,6 +9,20 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        return new Window(new MainPage()) { Title = "EchoLog" };
+        var window = new Window(new MainPage()) { Title = "EchoLog", MinimumWidth = 420, MinimumHeight = 560 };
+#if MACCATALYST
+        // The sidebar runs to the top of the window, so the title bar only shows the window buttons.
+        window.HandlerChanged += (_, _) =>
+        {
+            if ((window.Handler?.PlatformView as UIKit.UIWindow)?.WindowScene?.Titlebar is { } titlebar)
+            {
+                titlebar.TitleVisibility = UIKit.UITitlebarTitleVisibility.Hidden;
+                titlebar.Toolbar = null;
+            }
+        };
+#elif WINDOWS
+        (window.Width, window.Height) = (1280, 840);
+#endif
+        return window;
     }
 }

@@ -1,0 +1,25 @@
+@* The landscape behind Home. Its colours follow the time of day. *@
+<svg class="scene" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+        <linearGradient id="sky" x2="0" y2="1"><stop class="sky-top" /><stop class="sky-low" offset="1" /></linearGradient>
+    </defs>
+    <rect width="1200" height="420" fill="url(#sky)" />
+    <g class="stars">
+        @foreach (var (x, y, r) in Stars)
+        {
+            <circle cx="@x" cy="@y" r="@r" />
+        }
+    </g>
+    <circle class="glow" cx="930" cy="170" r="120" />
+    <circle class="sun" cx="930" cy="170" r="54" />
+    <path class="hill-1" d="M0 285c110-55 190-75 300-40s170 40 270-10 210-75 320-25 210 45 310 5v205H0z" />
+    <path class="hill-2" d="M0 325c150-45 260-25 380 5s240 15 370-30 300-35 450 10v110H0z" />
+    <path class="hill-3" d="M0 350c190 40 330 45 520 10s420-50 680 15v45H0z" />
+    <path class="water" d="M640 420c70-22 150-20 190-34s-30-17 0-28c60 8 130 12 90 32s60 14 120 30z" />
+</svg>
+
+@code {
+    private static readonly (string, string, string)[] Stars =
+        [("610", "60", "2"), ("690", "130", "1.5"), ("770", "45", "1.5"), ("840", "95", "1"), ("1010", "50", "2"),
+         ("1090", "120", "1.5"), ("1150", "65", "1"), ("540", "120", "1"), ("1060", "200", "1"), ("730", "190", "1")];
+}

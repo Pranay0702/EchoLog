@@ -1,0 +1,15 @@
+<span class="entry-meta">
+    <span class="mood tone-@Mood.Tone(Entry.PrimaryMood)"><span aria-hidden="true">@Mood.Emoji(Entry.PrimaryMood)</span> @Entry.PrimaryMood</span>
+    @if (!string.IsNullOrWhiteSpace(Entry.Category))
+    {
+        <span>@Entry.Category</span>
+    }
+    @foreach (var tag in TextList.Parse(Entry.Tags))
+    {
+        <span>#@tag</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+}

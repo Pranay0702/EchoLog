@@ -1,0 +1,22 @@
+@* One page of entries at a time, grouped by month. *@
+@inject AppState AppState
+
+@foreach (var month in Entries.Skip(_page * AppState.PageSize).Take(AppState.PageSize).GroupBy(e => (e.Date.Year, e.Date.Month)))
+{
+    <section class="month" @key="month.Key">
+        <h3>@month.First().Date.ToString("MMMM yyyy")</h3>
+        @foreach (var entry in month)
+        {
+            <EntryItem @key="entry.Id" Entry="entry" />
+        }
+    </section>
+}
+<Pager @bind-Page="_page" ItemCount="Entries.Count" PageSize="AppState.PageSize" />
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<JournalEntry> Entries { get; set; } = [];
+
+    private int _page;
+
+    public void ToFirstPage() => _page = 0;
+}

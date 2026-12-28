@@ -4,16 +4,11 @@
 @inject PdfExportService Pdf
 @inject AppState AppState
 
-<header class="page-head">
-    <div>
-        <h1 tabindex="-1">Settings</h1>
-        <div class="subtitle">Manage your journaling experience, security and data.</div>
-    </div>
-</header>
+<div class="page page-narrow settings">
+<header class="page-head"><h1 tabindex="-1">Settings</h1></header>
 
-<div class="settings">
     <h2>General</h2>
-    <section class="card">
+    <section class="group">
         <div class="setting">
             <div><h3 id="theme-label">Appearance</h3><p>Choose how EchoLog looks.</p></div>
             <div class="themes" role="group" aria-labelledby="theme-label">
@@ -47,7 +42,7 @@
     </section>
 
     <h2>Security</h2>
-    <section class="card">
+    <section class="group">
         <div class="setting">
             <div>
                 <h3>PIN protection</h3>
@@ -83,8 +78,8 @@
         }
     </section>
 
-    <h2>Data management</h2>
-    <section class="card">
+    <h2>Your data</h2>
+    <section class="group">
         <div class="setting">
             <div><h3>Export journal</h3><p>@(PdfExportService.IsSupported ? "Save your entries as a formatted PDF." : "PDF export isn't available on this device.")</p></div>
             @if (PdfExportService.IsSupported)
@@ -97,6 +92,10 @@
             }
         </div>
         @Message(_exportMessage, _exportError)
+        <div class="setting">
+            <div><h3>Storage</h3><p>Your journal is kept only on this device.</p></div>
+            <span class="muted">@Size</span>
+        </div>
     </section>
     <p class="muted small">EchoLog version @(typeof(Settings).Assembly.GetName().Version?.ToString(3))</p>
 </div>
@@ -109,6 +108,10 @@
     private string? _pinMessage, _pinError, _exportMessage, _exportError;
     private DateOnly _from = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1));
     private DateOnly _to = DateOnly.FromDateTime(DateTime.Today);
+
+    private string Size => Database.SizeInBytes is var bytes && bytes < 1024 * 1024
+        ? $"{bytes / 1024.0:N0} KB"
+        : $"{bytes / 1024.0 / 1024:N1} MB";
 
     private RenderFragment Message(string? message, string? error) =>
         @<div role="status">

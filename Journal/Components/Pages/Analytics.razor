@@ -4,11 +4,9 @@
 @inject AnalyticsService Stats
 @inject StreakService Streaks
 
+<div class="page">
 <header class="page-head">
-    <div>
-        <h1 tabindex="-1">Analytics &amp; Insights</h1>
-        <div class="subtitle">Your moods, topics and writing habits.</div>
-    </div>
+    <h1 tabindex="-1">Analytics</h1>
     <div class="segmented" role="group" aria-label="Period">
         @foreach (var days in Periods)
         {
@@ -17,30 +15,32 @@
     </div>
 </header>
 
-@if (Entries is null || _data is null)
+@if (Entries is { Count: 0 })
 {
-    return;
-}
-
-@if (Entries.Count == 0)
-{
-    <div class="card empty">
-        <span class="mood-tile">📊</span>
-        <h2>No data yet</h2>
+    <div class="empty">
+        <h2>Nothing to show yet</h2>
         <p>Save a few entries to see your moods, tags and writing over time.</p>
         <button class="btn btn-primary" @onclick="() => Editor.Open(Today)">Write today's entry</button>
     </div>
-    return;
 }
+else if (Entries is not null && _data is not null)
+{
+<dl class="stats">
+    <div><dd>@Entries.Count.ToString("N0")</dd><dt>Total entries</dt></div>
+    <div><dd>@Entries.Sum(e => e.WordCount).ToString("N0")</dd><dt>Total words</dt></div>
+    <div><dd>@_streak.CurrentStreakDays</dd><dt>Current streak</dt></div>
+    <div><dd>@_streak.LongestStreakDays</dd><dt>Longest streak</dt></div>
+</dl>
 
 <section class="card">
-    <h2>Overall activity <span class="muted">all time</span></h2>
-    <dl class="stats">
-        <div><Icon Name="entries" /><dd>@Entries.Count.ToString("N0")</dd><dt>Total entries</dt></div>
-        <div><Icon Name="flame" /><dd>@_streak.CurrentStreakDays</dd><dt>Current streak</dt></div>
-        <div><Icon Name="trophy" /><dd>@_streak.LongestStreakDays</dd><dt>Longest streak</dt></div>
-        <div><Icon Name="words" /><dd>@Entries.Sum(e => e.WordCount).ToString("N0")</dd><dt>Total words</dt></div>
-    </dl>
+    <h2>Your last six months</h2>
+    <div class="heat" role="img" aria-label="@($"{_heat.Count(d => d.Mood is not null)} days written in the last six months, coloured by mood")">
+        @foreach (var (date, mood) in _heat)
+        {
+            <i class="@(mood is null ? "" : $"tone-{Mood.Tone(mood)}")" title="@($"{date:d MMM yyyy}: {mood ?? "no entry"}")"></i>
+        }
+    </div>
+    <div class="heat-key" aria-hidden="true"><i class="tone-positive"></i>Positive<i class="tone-neutral"></i>Neutral<i class="tone-negative"></i>Negative</div>
 </section>
 
 <div class="card-pair">
@@ -72,7 +72,7 @@
                     }
                 </ul>
             </div>
-            <p class="muted small">Counts primary and secondary moods.</p>
+            <p class="muted">Counts primary and secondary moods.</p>
         }
     </section>
 
@@ -98,20 +98,14 @@
 </div>
 
 <section class="card">
-    <h2>Word count trend <span class="muted">words per day, last @_days days</span></h2>
-    <div class="line-chart">
+    <h2>Words per day <span class="muted">last @_days days</span></h2>
+    <div class="chart">
         <div class="axis" aria-hidden="true"><span>@_axisMax.ToString("N0")</span><span>@((_axisMax / 2).ToString("N0"))</span><span>0</span></div>
-        <div class="plot">
-            <svg viewBox="0 0 @_data.WordCountTrend.Count 100" preserveAspectRatio="none" aria-hidden="true">
-                <polygon points="0.5,100 @_line @Svg(_data.WordCountTrend.Count - .5),100" />
-                <polyline points="@_line" />
-            </svg>
-            <div class="hits">
-                @foreach (var point in _data.WordCountTrend)
-                {
-                    <div tabindex="0" role="img" aria-label="@Label(point)" data-tip="@Label(point)" style="--y:@Svg(point.Words * 100.0 / _axisMax)%"></div>
-                }
-            </div>
+        <div class="columns">
+            @foreach (var point in _data.WordCountTrend)
+            {
+                <div tabindex="0" role="img" aria-label="@Label(point)" data-tip="@Label(point)"><i style="height:@Svg(point.Words * 100.0 / _axisMax)%"></i></div>
+            }
         </div>
     </div>
     <div class="axis-dates"><span>@_data.WordCountTrend[0].Date.ToString("d MMM")</span><span>Today</span></div>
@@ -128,19 +122,22 @@
         </table>
     </details>
 </section>
+}
+</div>
 
 @code {
     private sealed record Slice(string Name, double Share, double Start, string Color);
 
     private static readonly int[] Periods = [7, 30, 90];
     private const int MaxSlices = 5;
+    private const int HeatWeeks = 26;
 
     private int _days = 30;
     private AnalyticsService.AnalyticsSnapshot? _data;
-    private StreakService.StreakSummary _streak = new(0, 0, 0);
+    private StreakService.StreakSummary _streak = new(0, 0);
     private List<Slice> _moods = [];
     private int _axisMax;
-    private string _line = "";
+    private List<(DateOnly Date, string? Mood)> _heat = [];
 
     private void SetPeriod(int days)
     {
@@ -153,7 +150,11 @@
         _streak = Streaks.Calculate(Entries!);
         _data = Stats.BuildSnapshot(Entries!.Where(e => e.Date > Today.AddDays(-_days) && e.Date <= Today), _days);
         _axisMax = RoundUp(_data.WordCountTrend.Max(p => p.Words));
-        _line = string.Join(" ", _data.WordCountTrend.Select((p, i) => $"{Svg(i + .5)},{Svg(100 - p.Words * 100.0 / _axisMax)}"));
+        var moods = Entries!.DistinctBy(e => e.Date).ToDictionary(e => e.Date, e => e.PrimaryMood);
+        // Whole weeks from Sunday, so each column is one week and each row one weekday.
+        var start = Today.AddDays(-(int)Today.DayOfWeek - 7 * (HeatWeeks - 1));
+        _heat = Enumerable.Range(0, Today.DayNumber - start.DayNumber + 1)
+            .Select(i => start.AddDays(i)).Select(d => (d, moods.GetValueOrDefault(d))).ToList();
         _moods = BuildSlices(_data.MoodCounts);
     }
 
