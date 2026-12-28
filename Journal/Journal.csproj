@@ -60,7 +60,8 @@
         <PackageReference Include="sqlite-net-pcl" Version="1.10.196-beta" />
         <!-- Newer than the versions the packages above ask for, which have known security issues. -->
         <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
-        <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+        <!-- Android has its own library. With both, the app gets the Linux one and can't start. -->
+        <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'android'" />
         <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
         <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
     </ItemGroup>

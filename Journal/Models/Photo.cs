@@ -14,6 +14,9 @@ public sealed class Photo
     /// <summary>JPEG, already scaled down by the page.</summary>
     public byte[] Data { get; set; } = [];
 
+    /// <summary>Whether <see cref="Data"/> is encrypted. Only true in the database.</summary>
+    public bool IsSealed { get; set; }
+
     [Ignore]
     public string Url => $"data:image/jpeg;base64,{Convert.ToBase64String(Data)}";
 }

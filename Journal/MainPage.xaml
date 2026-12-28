@@ -4,7 +4,7 @@
              xmlns:local="clr-namespace:Journal"
              xmlns:components="clr-namespace:Journal.Components"
              x:Class="Journal.MainPage"
-             SafeAreaEdges="None">
+             SafeAreaEdges="{OnPlatform Default=None, Android=Container}">
 
     <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
         <BlazorWebView.RootComponents>

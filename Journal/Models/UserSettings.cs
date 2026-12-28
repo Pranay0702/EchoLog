@@ -27,8 +27,18 @@ public sealed class UserSettings
     public int AutoLockMinutes { get; set; }
     public int FailedPinAttempts { get; set; }
     public DateTime? PinBlockedUntil { get; set; }
-    public bool LockEnabled { get; set; } = false;
     public string? PinSaltBase64 { get; set; }
+    public int PinIterations { get; set; }
+    public bool PinHasLetters { get; set; }
+
+    // The journal's key, encrypted with the PIN and with the recovery code
+    public string? PinKeyBase64 { get; set; }
+    public string? RecoveryKeyBase64 { get; set; }
+
+    // Versions before encryption stored a hash of the PIN, and could turn the lock off without removing it.
     public string? PinHashBase64 { get; set; }
-    public int PinIterations { get; set; } = 120_000;
+    public bool LockEnabled { get; set; }
+
+    [Ignore]
+    public bool HasPin => PinSaltBase64 is not null && (PinKeyBase64 is not null || (PinHashBase64 is not null && LockEnabled));
 }

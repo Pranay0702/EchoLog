@@ -13,7 +13,7 @@
     {
         <div hidden="@(!AppState.IsUnlocked)">
             <div class="shell" inert="@Editor.IsOpen">
-                <NavMenu CanLock="AppState.CanLock" />
+                <NavMenu CanLock="AppState.HasPin" />
                 <main>@Body</main>
             </div>
             @if (Editor.IsOpen)
@@ -55,7 +55,7 @@
             await JS.InvokeVoidAsync("journal.setTheme", _theme);
         }
 
-        var autoLock = AppState.CanLock ? AppState.AutoLockMinutes : 0;
+        var autoLock = AppState.HasPin ? AppState.AutoLockMinutes : 0;
         if (_autoLock != autoLock)
         {
             _autoLock = autoLock;
@@ -86,7 +86,7 @@
     {
         try
         {
-            var wroteToday = await Database.GetEntryByDateAsync(DateOnly.FromDateTime(DateTime.Today)) is not null;
+            var wroteToday = await Database.HasEntryAsync(DateOnly.FromDateTime(DateTime.Today));
             await Reminders.ScheduleAsync(AppState.ReminderEnabled, AppState.ReminderTime, wroteToday);
         }
         catch (Exception ex)

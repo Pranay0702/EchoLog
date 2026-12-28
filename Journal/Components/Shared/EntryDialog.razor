@@ -3,6 +3,7 @@
 @inject AppState AppState
 @inject EntryEditorService Editor
 @inject PdfExportService Pdf
+@inject FileSaveService Files
 
 <div class="overlay" inert="@HasQuestion" @onkeydown="OnKeyDown">
     <div class="entry-dialog @(_writable ? "" : "is-reader")" role="dialog" aria-modal="true" aria-labelledby="entry-dialog-title" tabindex="-1" @ref="_panel">
@@ -49,10 +50,7 @@
                 </span>
                 @if (_draft.Id != 0)
                 {
-                    @if (PdfExportService.IsSupported)
-                    {
-                        <button class="btn" disabled="@_exporting" @onclick="Export"><Icon Name="download" />Export PDF</button>
-                    }
+                    <button class="btn" disabled="@_exporting" @onclick="Export"><Icon Name="download" />Export PDF</button>
                     <button class="btn btn-danger" @onclick="() => _confirmDelete = true">Delete</button>
                 }
                 <button class="btn btn-primary" @onclick="CloseAsync">@(_writable ? "Done" : "Close")</button>
@@ -292,7 +290,8 @@
         (_exporting, _error) = (true, null);
         try
         {
-            await Pdf.OpenAsync(await Pdf.ExportAsync([_draft!], Date, Date));
+            var pdf = await Pdf.CreateAsync([_draft!], await Database.GetPhotosAsync([_draft!]), Date, Date);
+            await Files.SaveAsync(PdfExportService.FileName(Date, Date), output => output.WriteAsync(pdf).AsTask());
         }
         catch (Exception ex)
         {

@@ -5,12 +5,21 @@ using UIKit;
 
 namespace Journal.Services;
 
-/// <summary>Lets the user choose where a file goes: a save window on Apple devices, the share sheet elsewhere.</summary>
+/// <summary>Lets the user choose where a file goes: a save window on Apple and Android devices, the share sheet on Windows.</summary>
 public sealed class FileSaveService
 {
     /// <summary>Returns false when the user cancels.</summary>
     public async Task<bool> SaveAsync(string fileName, Func<Stream, Task> write)
     {
+#if ANDROID
+        // Written straight to the chosen place, so no readable copy stays in the app.
+        if (await MainActivity.CreateDocumentAsync(fileName) is not { } uri)
+            return false;
+        await using var output = Android.App.Application.Context.ContentResolver!.OpenOutputStream(uri)
+            ?? throw new IOException("The file couldn't be opened.");
+        await write(output);
+        return true;
+#else
         var path = Path.Combine(FileSystem.CacheDirectory, fileName);
         await using (var file = File.Create(path))
             await write(file);
@@ -25,8 +34,9 @@ public sealed class FileSaveService
             File.Delete(path);
         }
 #else
-        await Share.Default.RequestAsync(new ShareFileRequest("EchoLog backup", new ShareFile(path)));
+        await Share.Default.RequestAsync(new ShareFileRequest(fileName, new ShareFile(path)));
         return true;
+#endif
 #endif
     }
 

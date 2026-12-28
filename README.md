@@ -15,8 +15,8 @@ Built with .NET MAUI Blazor Hybrid and SQLite.
 - **Writing:** Markdown with preview, templates, autosave, up to 4 photos, tags, a category, one main mood and two others
 - **Looking back:** calendar, search with filters, favourites, and "On this day"
 - **Analytics:** streaks, a six-month mood map, mood distribution, tags, words per day, and what goes with your good days
-- **Privacy:** a PIN lock that can lock itself when idle and slows down repeated wrong PINs
-- **Your data:** PDF export, backup and restore
+- **Privacy:** a PIN or password encrypts your entries and photos. EchoLog can lock itself when idle, slows down wrong guesses, and gives you a recovery code in case you forget the PIN
+- **Your data:** PDF export with photos, and backups that can have a password
 - **Settings:** light, dark and ocean themes, weekly goal, default mood, daily reminder
 
 ## Rules
@@ -29,12 +29,29 @@ Built with .NET MAUI Blazor Hybrid and SQLite.
 
 The rules are in [`EntryRules.cs`](Journal/Models/EntryRules.cs), and the database code checks them on every save.
 
+## Platforms
+
+| Platform | Status |
+|---|---|
+| macOS | Tested |
+| Android | Tested on an Android 14 emulator |
+| Windows | Built by GitHub Actions. Not tried by hand, and has no daily reminder |
+| iPhone and iPad | Shares its code with the Mac version. Not tested |
+
 ## Run it on a Mac
 
 You need the .NET 10 SDK, Xcode 26 and the MAUI workload (`dotnet workload install maui`).
 
 ```sh
 dotnet build Journal/Journal.csproj -t:"Build;Run" -f net10.0-maccatalyst26.0
+```
+
+## Run it on Android
+
+You need the .NET 10 SDK, the MAUI workload and the Android SDK, with a phone connected or an emulator running (Android 7 or newer):
+
+```sh
+dotnet build Journal/Journal.csproj -t:"Build;Run" -f net10.0-android
 ```
 
 ## Run it on Windows
@@ -68,10 +85,9 @@ GitHub also runs the tests and builds the Windows app on every push to `main` ([
 | `Journal/Services` | App state, streaks, reminders, PDF export |
 | `Journal.Tests` | Automated tests |
 
-## Limits
+## How your journal is protected
 
-- The PIN hides the app. It doesn't encrypt the database.
-- Backup files aren't encrypted, so keep them somewhere private.
-- Reminders work on Apple devices only.
-- PDFs don't include photos.
-- The app has been run on macOS. The other platforms haven't been tested on a device.
+- With a PIN set, entries and photos are encrypted with AES-256-GCM using a random key. The key is stored only in encrypted form, locked with your PIN (PBKDF2, 600,000 rounds) and with your recovery code.
+- Dates and settings stay readable, because reminders and the lock screen need them. Without a PIN, nothing is encrypted.
+- A long password protects better than four digits.
+- If you lose both the PIN and the recovery code, the journal can't be opened. That's what makes the encryption real.

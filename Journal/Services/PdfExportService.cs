@@ -1,11 +1,18 @@
 using Journal.Models;
-#if IOS || MACCATALYST
+#if IOS || MACCATALYST || ANDROID
 using System.Net;
 using System.Text;
+using Markdig;
+#endif
+#if IOS || MACCATALYST
 using CoreGraphics;
 using Foundation;
-using Markdig;
 using UIKit;
+#elif ANDROID
+using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.Graphics.Pdf;
+using Android.Text;
 #elif WINDOWS
 using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
@@ -16,83 +23,159 @@ using QPageSizes = QuestPDF.Helpers.PageSizes;
 namespace Journal.Services;
 
 /// <summary>
-/// Exports entries as a PDF. QuestPDF has no iOS, Mac Catalyst or Android build,
-/// so Apple platforms render with UIKit and Android isn't supported.
+/// Creates a PDF of entries and their photos. QuestPDF only runs on Windows here,
+/// so Apple and Android devices lay out HTML with their own PDF tools.
 /// </summary>
 public sealed class PdfExportService
 {
-    public static bool IsSupported => !OperatingSystem.IsAndroid();
+    public static string FileName(DateOnly from, DateOnly to) =>
+        from == to ? $"EchoLog {from:yyyy-MM-dd}.pdf" : $"EchoLog {from:yyyy-MM-dd} to {to:yyyy-MM-dd}.pdf";
 
-    public async Task<string> ExportAsync(IReadOnlyList<JournalEntry> entries, DateOnly from, DateOnly to)
+    public Task<byte[]> CreateAsync(IReadOnlyList<JournalEntry> entries, ILookup<DateOnly, byte[]> photos, DateOnly from, DateOnly to)
     {
         var title = from == to ? $"EchoLog, {from:d MMM yyyy}" : $"EchoLog, {from:d MMM yyyy} to {to:d MMM yyyy}";
-        var bytes = await MainThread.InvokeOnMainThreadAsync(() => BuildPdf(entries, title));
-
-        var folder = Path.Combine(FileSystem.AppDataDirectory, "Exports");
-        Directory.CreateDirectory(folder);
-
-        var path = Path.Combine(folder, $"EchoLog_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
-        await File.WriteAllBytesAsync(path, bytes);
-        return path;
+        return MainThread.InvokeOnMainThreadAsync(() => BuildPdf(entries, photos, title));
     }
 
-    public Task OpenAsync(string path) =>
-        Launcher.Default.OpenAsync(new OpenFileRequest("EchoLog export", new ReadOnlyFile(path)));
+#if IOS || MACCATALYST || ANDROID
+    // A4 in points
+    private const int PageWidth = 595, PageHeight = 842, Margin = 48;
+    private const int TextWidth = PageWidth - 2 * Margin, TextHeight = PageHeight - 2 * Margin;
+    private const int MaxPhotoHeight = 320;
+
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+
+    private static string Encode(string? s) => WebUtility.HtmlEncode(s ?? "");
+
+    private static string EntryHtml(JournalEntry e)
+    {
+        var moods = TextList.Format(TextList.Parse($"{e.PrimaryMood},{e.SecondaryMoods}"));
+        var tags = string.IsNullOrWhiteSpace(e.Tags) ? "" : $" | Tags: {e.Tags}";
+        return $"<h2 class='entry'>{Encode(e.Title)}</h2><p class='meta'><small>{Encode($"{e.Date:D} | Mood: {moods}{tags}")}</small></p>"
+            + Markdown.ToHtml(e.Content ?? "", Pipeline);
+    }
+
+    // Fits a photo in the text area without enlarging it.
+    private static (float Width, float Height) Fit(double width, double height)
+    {
+        var scale = Math.Min(1, Math.Min(TextWidth / width, MaxPhotoHeight / height));
+        return ((float)(width * scale), (float)(height * scale));
+    }
+#endif
 
 #if IOS || MACCATALYST
-    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, string title)
-    {
-        var renderer = new A4Renderer();
-        renderer.AddPrintFormatter(new UIMarkupTextPrintFormatter(BuildHtml(entries, title)), 0);
+    private const string Style = """
+        <style>
+        body { font: 11px Georgia, serif; color: #1c1f1e; line-height: 1.5; }
+        h1, h2, h3 { font-size: 12px; }
+        h1.doc { font-size: 20px; } h2.entry { font-size: 14px; margin: 18px 0 2px; }
+        .meta { font: 11px Helvetica, sans-serif; color: #5d6664; margin: 0 0 8px; }
+        </style>
+        """;
 
-        var data = new NSMutableData();
-        UIGraphics.BeginPDFContext(data, renderer.PaperRect, null);
-        var pages = renderer.NumberOfPages;
-        renderer.PrepareForDrawingPages(new NSRange(0, pages));
-        for (nint i = 0; i < pages; i++)
+    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, ILookup<DateOnly, byte[]> photos, string title)
+    {
+        using var text = new NSTextStorage();
+        text.Append(FromHtml($"<h1 class='doc'>{Encode(title)}</h1>"));
+        foreach (var e in entries)
         {
+            text.Append(FromHtml(EntryHtml(e)));
+            foreach (var photo in photos[e.Date])
+            {
+                if (UIImage.LoadFromData(NSData.FromArray(photo)) is not { } image)
+                    continue;
+                var (width, height) = Fit(image.Size.Width, image.Size.Height);
+                text.Append(NSAttributedString.FromAttachment(new NSTextAttachment { Image = image, Bounds = new CGRect(0, 0, width, height) }));
+                text.Append(new NSAttributedString("\n\n"));
+            }
+        }
+
+        // One text container per page. The text flows from each to the next.
+        using var layout = new NSLayoutManager();
+        text.AddLayoutManager(layout);
+        var data = new NSMutableData();
+        UIGraphics.BeginPDFContext(data, new CGRect(0, 0, PageWidth, PageHeight), null);
+        for (nint next = 0; next < (nint)layout.NumberOfGlyphs;)
+        {
+            var page = new NSTextContainer(new CGSize(TextWidth, TextHeight)) { LineFragmentPadding = 0 };
+            layout.AddTextContainer(page);
+            var glyphs = layout.GetGlyphRange(page);
+            if (glyphs.Length == 0)
+                break;
             UIGraphics.BeginPDFPage();
-            renderer.DrawPage(i, renderer.PaperRect);
+            layout.DrawBackground(glyphs, new CGPoint(Margin, Margin));
+            layout.DrawGlyphs(glyphs, new CGPoint(Margin, Margin));
+            next = glyphs.Location + glyphs.Length;
         }
         UIGraphics.EndPDFContext();
-
         return data.ToArray();
     }
 
-    private static string BuildHtml(IReadOnlyList<JournalEntry> entries, string title)
+    private static NSAttributedString FromHtml(string html)
     {
-        static string Encode(string? s) => WebUtility.HtmlEncode(s ?? "");
-
-        var pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
-        var html = new StringBuilder("""
-            <style>
-            body { font: 11pt Georgia, serif; color: #1c1f1e; line-height: 1.5; }
-            h1, h2, h3 { font-size: 12pt; }
-            h1.doc { font-size: 20pt; } h2.entry { font-size: 14pt; margin: 24pt 0 2pt; }
-            .meta { font: 9pt Helvetica, sans-serif; color: #5d6664; }
-            </style>
-            """);
-
-        html.Append($"<h1 class='doc'>{Encode(title)}</h1>");
+        var options = new NSAttributedStringDocumentAttributes { DocumentType = NSDocumentType.HTML, CharacterEncoding = NSStringEncoding.UTF8 };
+        return NSAttributedString.Create(NSData.FromString(Style + html), options, out _, out var error)
+            ?? throw new NSErrorException(error!);
+    }
+#elif ANDROID
+    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, ILookup<DateOnly, byte[]> photos, string title)
+    {
+        // Photos are looked up by their number while the HTML is read.
+        var images = new List<byte[]>();
+        var html = new StringBuilder($"<h1>{Encode(title)}</h1>");
         foreach (var e in entries)
         {
-            var moods = TextList.Format(TextList.Parse($"{e.PrimaryMood},{e.SecondaryMoods}"));
-            var tags = string.IsNullOrWhiteSpace(e.Tags) ? "" : $" | Tags: {e.Tags}";
-            html.Append($"<h2 class='entry'>{Encode(e.Title)}</h2>")
-                .Append($"<div class='meta'>{Encode($"{e.Date:D} | Mood: {moods}{tags}")}</div>")
-                .Append(Markdown.ToHtml(e.Content ?? "", pipeline));
+            html.Append(EntryHtml(e));
+            foreach (var photo in photos[e.Date])
+            {
+                html.Append($"<p><img src='{images.Count}'></p>");
+                images.Add(photo);
+            }
         }
 
-        return html.ToString();
+        using var text = Html.FromHtml(html.ToString(), FromHtmlOptions.ModeLegacy, new PhotoSource(images), null)!;
+        using var paint = new TextPaint(PaintFlags.AntiAlias) { TextSize = 11, Color = Android.Graphics.Color.Rgb(28, 31, 30) };
+        paint.SetTypeface(Typeface.Serif);
+        using var layout = StaticLayout.Builder.Obtain(text, 0, text.Length(), paint, TextWidth)!.SetLineSpacing(3, 1)!.Build()!;
+
+        using var pdf = new PdfDocument();
+        for (int line = 0, number = 1; line < layout.LineCount; number++)
+        {
+            var top = layout.GetLineTop(line);
+            var end = line + 1;
+            while (end < layout.LineCount && layout.GetLineBottom(end) - top <= TextHeight)
+                end++;
+
+            var page = pdf.StartPage(new PdfDocument.PageInfo.Builder(PageWidth, PageHeight, number).Create())!;
+            var canvas = page.Canvas!;
+            canvas.Translate(Margin, Margin - top);
+            canvas.ClipRect(0, top, TextWidth, layout.GetLineBottom(end - 1));
+            layout.Draw(canvas);
+            pdf.FinishPage(page);
+            line = end;
+        }
+
+        using var output = new MemoryStream();
+        pdf.WriteTo(output);
+        pdf.Close();
+        return output.ToArray();
     }
 
-    private sealed class A4Renderer : UIPrintPageRenderer
+    private sealed class PhotoSource(List<byte[]> images) : Java.Lang.Object, Html.IImageGetter
     {
-        public override CGRect PaperRect => new(0, 0, 595, 842);
-        public override CGRect PrintableRect => new(48, 48, 499, 746);
+        public Drawable? GetDrawable(string? source)
+        {
+            if (!int.TryParse(source, out var index) || index < 0 || index >= images.Count
+                || BitmapFactory.DecodeByteArray(images[index], 0, images[index].Length) is not { } bitmap)
+                return new ColorDrawable();
+            var (width, height) = Fit(bitmap.Width, bitmap.Height);
+            var drawable = new BitmapDrawable(Android.App.Application.Context.Resources, bitmap);
+            drawable.SetBounds(0, 0, (int)width, (int)height);
+            return drawable;
+        }
     }
 #elif WINDOWS
-    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, string title)
+    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, ILookup<DateOnly, byte[]> photos, string title)
     {
         // Free for non-commercial use under the community license.
         QuestPDF.Settings.License = LicenseType.Community;
@@ -141,6 +224,9 @@ public sealed class PdfExportService
                                 }
 
                                 c.Item().PaddingTop(6).Text((e.Content ?? string.Empty).Trim());
+
+                                foreach (var photo in photos[e.Date])
+                                    c.Item().PaddingTop(8).MaxHeight(320).AlignLeft().Image(photo).FitArea();
                             });
                         });
 
@@ -163,7 +249,7 @@ public sealed class PdfExportService
         return doc.GeneratePdf();
     }
 #else
-    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, string title) =>
+    private static byte[] BuildPdf(IReadOnlyList<JournalEntry> entries, ILookup<DateOnly, byte[]> photos, string title) =>
         throw new PlatformNotSupportedException("PDF export isn't available on this device.");
 #endif
 }

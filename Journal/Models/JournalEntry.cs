@@ -24,6 +24,9 @@ public class JournalEntry
     public string? Category { get; set; }
     public bool IsFavorite { get; set; }
 
+    /// <summary>Everything above except the dates, encrypted. Only set in the database, where the rest is then empty.</summary>
+    public byte[]? Sealed { get; set; }
+
     [Ignore]
     public DateOnly Date => DateOnly.FromDateTime(EntryDate);
 

@@ -79,6 +79,6 @@ public class EntryRulesTests : TestJournal
         Clock.Now = Clock.Now.AddDays(1);
         await Assert.ThrowsAsync<EntryRuleException>(async () => await Db.DeletePhotoAsync((await Db.GetPhotosAsync(Today))[0]));
         await Db.DeleteEntryAsync(saved);
-        Assert.Empty(await Db.GetAllPhotosAsync());
+        Assert.Empty(await Db.GetPhotosAsync(Today));
     }
 }

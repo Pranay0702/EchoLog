@@ -1,15 +1,30 @@
 @inject SecurityService Security
+@inject AppDatabase Database
 @inject AppState AppState
 
 <div class="lock scene-night">
     <Scene />
     <form class="lock-panel" @onsubmit="Unlock">
         <h1>EchoLog is locked</h1>
-        <label class="label" for="pin">Enter your PIN</label>
-        <input id="pin" class="input" type="password" inputmode="numeric" autocomplete="off" @ref="_input"
-               @bind="_pin" @bind:event="oninput" aria-describedby="pin-error" />
+        @if (_recovering)
+        {
+            <label class="label" for="recovery-code">Enter your recovery code</label>
+            <input id="recovery-code" class="input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                   @bind="_pin" @bind:event="oninput" aria-describedby="pin-error" />
+            <p class="muted small">This opens your journal and removes the PIN. You can set a new one in Settings.</p>
+        }
+        else
+        {
+            <label class="label" for="pin">Enter your @(AppState.PinHasLetters ? "password" : "PIN")</label>
+            <input id="pin" class="input" type="password" inputmode="@(AppState.PinHasLetters ? "text" : "numeric")" autocomplete="off" @ref="_input"
+                   @bind="_pin" @bind:event="oninput" aria-describedby="pin-error" />
+        }
         <div id="pin-error" class="error" role="alert">@_error</div>
         <button class="btn btn-primary" type="submit" disabled="@(_busy || _pin.Length == 0)">Unlock</button>
+        @if (AppState.HasRecoveryCode)
+        {
+            <button class="btn btn-quiet" type="button" @onclick="Switch">@(_recovering ? "Use your PIN instead" : "Forgot your PIN?")</button>
+        }
     </form>
 </div>
 
@@ -17,7 +32,9 @@
     private ElementReference _input;
     private string _pin = "";
     private string? _error;
-    private bool _busy;
+    private bool _busy, _recovering;
+
+    private void Switch() => (_recovering, _pin, _error) = (!_recovering, "", null);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -31,13 +48,31 @@
             return;
 
         _busy = true;
-        var check = await Security.VerifyPinAsync(_pin);
-        _busy = false;
-        _pin = "";
-
-        if (check.Ok)
-            AppState.Unlock();
-        else
-            _error = check.Error;
+        try
+        {
+            if (_recovering)
+            {
+                if (await Security.RecoverAsync(_pin))
+                    AppState.Apply(await Database.GetSettingsAsync()); // Without a PIN there's no lock.
+                else
+                    _error = "That recovery code isn't right.";
+            }
+            else
+            {
+                var check = await Security.VerifyPinAsync(_pin);
+                if (check.Ok)
+                    AppState.Unlock();
+                else
+                    _error = check.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"The journal couldn't be opened. {ex.Message}";
+        }
+        finally
+        {
+            (_busy, _pin) = (false, "");
+        }
     }
 }

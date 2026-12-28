@@ -12,6 +12,9 @@ public class SecurityTests : TestJournal
     [InlineData("80519273", true)]
     [InlineData("123", false)]
     [InlineData("123456789", false)]
+    [InlineData("a longer password", true)]
+    [InlineData("short", false)]
+    [InlineData("aaaaaaaa", false)]
     [InlineData("12a4", false)]
     [InlineData("1111", false)]
     [InlineData("1234", false)]
@@ -24,7 +27,7 @@ public class SecurityTests : TestJournal
         await Security.SetPinAsync("2468");
         Assert.True((await Security.VerifyPinAsync("2468")).Ok);
         Assert.False((await Security.VerifyPinAsync("2469")).Ok);
-        Assert.DoesNotContain("2468", (await Db.GetSettingsAsync()).PinHashBase64);
+        Assert.DoesNotContain("2468", FileText());
     }
 
     [Fact]

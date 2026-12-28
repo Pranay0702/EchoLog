@@ -81,7 +81,7 @@
         <div class="setting">
             <div>
                 <h3>PIN protection</h3>
-                <p>@(AppState.HasPin ? "Your journal has a PIN." : "Keep others out of your journal.") It hides the app but doesn't encrypt your entries.</p>
+                <p>@(AppState.HasPin ? "Your entries and photos are encrypted, and only open with your PIN." : "Locks EchoLog and encrypts your entries and photos.")</p>
             </div>
             <button class="btn" aria-expanded="@(_editingPin ? "true" : "false")" @onclick="TogglePinForm"><Icon Name="lock" />@(AppState.HasPin ? "Change PIN" : "Set up PIN")</button>
         </div>
@@ -90,10 +90,11 @@
             <form class="pin-form" @onsubmit="SavePin">
                 @if (AppState.HasPin)
                 {
-                    <label>Current PIN <input id="current-pin" class="input" type="password" inputmode="numeric" autocomplete="off" @bind="_currentPin" @bind:event="oninput" /></label>
+                    <label>Current PIN <input id="current-pin" class="input" type="password" autocomplete="off" @bind="_currentPin" @bind:event="oninput" /></label>
                 }
-                <label>New PIN <input id="new-pin" class="input" type="password" inputmode="numeric" autocomplete="off" @bind="_newPin" @bind:event="oninput" /></label>
-                <label>Repeat new PIN <input id="confirm-pin" class="input" type="password" inputmode="numeric" autocomplete="off" @bind="_confirmPin" @bind:event="oninput" /></label>
+                <p class="muted small">Use at least @SecurityService.MinPinLength digits, or a password of at least @SecurityService.MinPasswordLength characters. A longer one protects your journal better.</p>
+                <label>New PIN <input id="new-pin" class="input" type="password" autocomplete="off" @bind="_newPin" @bind:event="oninput" /></label>
+                <label>Repeat new PIN <input id="confirm-pin" class="input" type="password" autocomplete="off" @bind="_confirmPin" @bind:event="oninput" /></label>
                 <div class="actions">
                     <button class="btn btn-primary" type="submit" disabled="@_busy">Save PIN</button>
                     @if (AppState.HasPin)
@@ -104,48 +105,69 @@
             </form>
         }
         @Message(_pinMessage, _pinError)
+        @if (_recoveryCode is not null)
+        {
+            <div class="notice" role="status">
+                <strong>Your recovery code</strong>
+                <code class="recovery-code">@_recoveryCode</code>
+                Write it down now and keep it somewhere safe. It's the only way in if you forget your PIN, and it won't be shown again.
+            </div>
+        }
         @if (AppState.HasPin)
         {
-            <label class="setting">
-                <span>Require PIN to open the journal</span>
-                <input class="switch" type="checkbox" role="switch" checked="@AppState.LockEnabled" @onchange="e => Save(s => s.LockEnabled = e.Value is true)" />
-            </label>
-            @if (AppState.LockEnabled)
-            {
-                <div class="setting">
-                    <div><label for="auto-lock">Lock when idle</label><p>Asks for the PIN again when you stop using EchoLog.</p></div>
-                    <select id="auto-lock" class="input" value="@AppState.AutoLockMinutes" @onchange="e => Save(s => s.AutoLockMinutes = Number(e))">
-                        <option value="0">Never</option>
-                        <option value="1">After 1 minute</option>
-                        <option value="5">After 5 minutes</option>
-                        <option value="15">After 15 minutes</option>
-                    </select>
-                </div>
-            }
+            <div class="setting">
+                <div><h3>Recovery code</h3><p>@(AppState.HasRecoveryCode ? "Opens your journal if you forget your PIN. A new code replaces the old one." : "You don't have one yet. Without it, a forgotten PIN means losing your journal.")</p></div>
+                <button class="btn" disabled="@_busy" @onclick="NewRecoveryCode">@(AppState.HasRecoveryCode ? "New code" : "Create code")</button>
+            </div>
+            <div class="setting">
+                <div><label for="auto-lock">Lock when idle</label><p>Asks for the PIN again when you stop using EchoLog.</p></div>
+                <select id="auto-lock" class="input" value="@AppState.AutoLockMinutes" @onchange="e => Save(s => s.AutoLockMinutes = Number(e))">
+                    <option value="0">Never</option>
+                    <option value="1">After 1 minute</option>
+                    <option value="5">After 5 minutes</option>
+                    <option value="15">After 15 minutes</option>
+                </select>
+            </div>
         }
     </section>
 
     <h2>Your data</h2>
     <section class="group">
         <div class="setting">
-            <div><h3>Export journal</h3><p>@(PdfExportService.IsSupported ? "Save your entries as a formatted PDF." : "PDF export isn't available on this device.")</p></div>
-            @if (PdfExportService.IsSupported)
-            {
-                <div class="export">
-                    <label>From <input id="export-from" class="input" type="date" @bind="_from" /></label>
-                    <label>To <input id="export-to" class="input" type="date" @bind="_to" /></label>
-                    <button class="btn btn-primary" disabled="@_busy" @onclick="Export"><Icon Name="download" />Export PDF</button>
-                </div>
-            }
+            <div><h3>Export journal</h3><p>Save your entries and photos as a PDF.</p></div>
+            <div class="export">
+                <label>From <input id="export-from" class="input" type="date" @bind="_from" /></label>
+                <label>To <input id="export-to" class="input" type="date" @bind="_to" /></label>
+                <button class="btn btn-primary" disabled="@_busy" @onclick="Export"><Icon Name="download" />Export PDF</button>
+            </div>
         </div>
         @Message(_exportMessage, _exportError)
         <div class="setting">
             <div><h3>Backup</h3><p>Save every entry and photo to a file, or add the entries from one. Restoring never changes days you already have.</p></div>
             <div class="actions">
-                <button class="btn" disabled="@_busy" @onclick="Backup"><Icon Name="download" />Save backup</button>
+                <button class="btn" disabled="@_busy" aria-expanded="@(_backingUp ? "true" : "false")" @onclick="ToggleBackupForm"><Icon Name="download" />Save backup</button>
                 <label class="btn">Restore backup<InputFile @key="_restoreKey" id="restore" accept=".json,application/json" disabled="@_busy" OnChange="Restore" /></label>
             </div>
         </div>
+        @if (_backingUp)
+        {
+            <form class="pin-form" @onsubmit="Backup">
+                <p class="muted small">Choose a password to encrypt the backup. Without one, anyone who opens the file can read your entries. A forgotten password can't be recovered.</p>
+                <label>Password (optional) <input id="backup-password" class="input" type="password" autocomplete="off" @bind="_backupPassword" @bind:event="oninput" /></label>
+                <label>Repeat password <input id="backup-password-2" class="input" type="password" autocomplete="off" @bind="_backupPassword2" @bind:event="oninput" /></label>
+                <div class="actions"><button class="btn btn-primary" type="submit" disabled="@_busy">Choose where to save</button></div>
+            </form>
+        }
+        @if (_lockedBackup is not null)
+        {
+            <form class="pin-form" @onsubmit="RestoreLocked">
+                <label>Backup password <input id="restore-password" class="input" type="password" autocomplete="off" @bind="_restorePassword" @bind:event="oninput" /></label>
+                <div class="actions">
+                    <button class="btn btn-primary" type="submit" disabled="@(_busy || _restorePassword.Length == 0)">Restore</button>
+                    <button class="btn" type="button" @onclick="() => _lockedBackup = null">Cancel</button>
+                </div>
+            </form>
+        }
         @Message(_backupMessage, _backupError)
         <div class="setting">
             <div><h3>Storage</h3><p>Your journal is kept only on this device.</p></div>
@@ -158,7 +180,10 @@
 @code {
     private static readonly string[] Themes = ["light", "dark", "ocean"];
 
-    private bool _busy, _editingPin;
+    private bool _busy, _editingPin, _backingUp;
+    private string _backupPassword = "", _backupPassword2 = "", _restorePassword = "";
+    private byte[]? _lockedBackup; // Chosen, and waiting for its password.
+    private string? _recoveryCode;
     private string _currentPin = "", _newPin = "", _confirmPin = "";
     private string? _pinMessage, _pinError, _exportMessage, _exportError, _backupMessage, _backupError, _reminderError;
     private int _reminderKey, _restoreKey;
@@ -217,13 +242,39 @@
             await Save(s => s.ReminderMinutes = time.Hour * 60 + time.Minute);
     }
 
+    private void ToggleBackupForm()
+    {
+        _backingUp = !_backingUp;
+        _backupPassword = _backupPassword2 = "";
+        _backupMessage = _backupError = null;
+        _lockedBackup = null;
+    }
+
     private async Task Backup()
     {
-        (_busy, _backupMessage, _backupError) = (true, null, null);
+        (_backupMessage, _backupError) = (null, null);
+        if (_backupPassword != _backupPassword2)
+        {
+            _backupError = "The passwords don't match.";
+            return;
+        }
+        if (_backupPassword.Length is > 0 and < SecurityService.MinPasswordLength)
+        {
+            _backupError = $"Use at least {SecurityService.MinPasswordLength} characters, or leave both fields empty.";
+            return;
+        }
+
+        _busy = true;
         try
         {
-            if (await Files.SaveAsync($"EchoLog-backup-{DateTime.Today:yyyy-MM-dd}.json", Backups.WriteAsync))
-                _backupMessage = "Backup saved. Anyone who opens the file can read your entries, so keep it somewhere private.";
+            var password = _backupPassword;
+            if (await Files.SaveAsync($"EchoLog-backup-{DateTime.Today:yyyy-MM-dd}.json", output => Backups.WriteAsync(output, password)))
+            {
+                _backupMessage = password.Length > 0 ? "Backup saved. You'll need its password to restore it."
+                    : "Backup saved without a password, so keep it somewhere private.";
+                _backingUp = false;
+                _backupPassword = _backupPassword2 = "";
+            }
         }
         catch (Exception ex)
         {
@@ -237,16 +288,14 @@
 
     private async Task Restore(InputFileChangeEventArgs e)
     {
-        (_busy, _backupMessage, _backupError) = (true, null, null);
+        (_busy, _backingUp, _lockedBackup) = (true, false, null);
+        _backupMessage = _backupError = null;
         try
         {
             await using var file = e.File.OpenReadStream(BackupService.MaxFileBytes);
-            var result = await Backups.RestoreAsync(file);
-            _backupMessage = $"Added {Count(result.Added)}."
-                + (result.AlreadyHere > 0 ? $" {Count(result.AlreadyHere)} skipped because those days are already in your journal." : "")
-                + (result.Invalid > 0 ? $" {Count(result.Invalid)} couldn't be read." : "");
-            if (result.Added > 0)
-                Editor.NotifyEntriesChanged();
+            using var copy = new MemoryStream();
+            await file.CopyToAsync(copy);
+            _lockedBackup = copy.ToArray();
         }
         catch (Exception ex)
         {
@@ -257,6 +306,40 @@
             _busy = false;
             _restoreKey++;
         }
+        if (_lockedBackup is not null)
+            await RestoreLocked();
+    }
+
+    // Keeps the file only when it still needs a password.
+    private async Task RestoreLocked()
+    {
+        (_busy, _backupMessage, _backupError) = (true, null, null);
+        var file = _lockedBackup!;
+        _lockedBackup = null;
+        try
+        {
+            var result = await Backups.RestoreAsync(new MemoryStream(file), _restorePassword);
+            _backupMessage = $"Added {Count(result.Added)}."
+                + (result.AlreadyHere > 0 ? $" {Count(result.AlreadyHere)} skipped because those days are already in your journal." : "")
+                + (result.Invalid > 0 ? $" {Count(result.Invalid)} couldn't be read." : "");
+            if (result.Added > 0)
+                Editor.NotifyEntriesChanged();
+        }
+        catch (BackupPasswordException ex)
+        {
+            _lockedBackup = file;
+            if (_restorePassword.Length > 0)
+                _backupError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _backupError = $"Nothing was restored. {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+            _restorePassword = "";
+        }
     }
 
     private static string Count(int entries) => entries == 1 ? "1 entry" : $"{entries:N0} entries";
@@ -265,7 +348,25 @@
     {
         _editingPin = !_editingPin;
         _currentPin = _newPin = _confirmPin = "";
-        _pinMessage = _pinError = null;
+        _pinMessage = _pinError = _recoveryCode = null;
+    }
+
+    private async Task NewRecoveryCode()
+    {
+        (_busy, _pinMessage, _pinError) = (true, null, null);
+        try
+        {
+            _recoveryCode = await Security.NewRecoveryCodeAsync();
+            AppState.Apply(await Database.GetSettingsAsync());
+        }
+        catch (Exception ex)
+        {
+            _pinError = $"The recovery code wasn't changed. {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private Task SavePin() => ChangePin(async () =>
@@ -275,9 +376,9 @@
         if (_newPin != _confirmPin)
             return "The new PINs don't match.";
 
-        await Security.SetPinAsync(_newPin);
+        _recoveryCode = await Security.SetPinAsync(_newPin);
         AppState.Apply(await Database.GetSettingsAsync());
-        _pinMessage = "PIN saved. EchoLog will ask for it next time it opens.";
+        _pinMessage = "PIN saved. Your journal is now encrypted.";
         return null;
     });
 
@@ -285,7 +386,8 @@
     {
         await Security.ClearPinAsync();
         AppState.Apply(await Database.GetSettingsAsync());
-        _pinMessage = "PIN removed.";
+        _pinMessage = "PIN removed. Your journal is no longer encrypted.";
+        _recoveryCode = null;
         return null;
     });
 
@@ -336,13 +438,13 @@
                 return;
             }
 
-            var path = await Pdf.ExportAsync(entries, _from, _to);
-            _exportMessage = $"Saved to {path}";
-            await Pdf.OpenAsync(path);
+            var pdf = await Pdf.CreateAsync(entries, await Database.GetPhotosAsync(entries), _from, _to);
+            if (await Files.SaveAsync(PdfExportService.FileName(_from, _to), output => output.WriteAsync(pdf).AsTask()))
+                _exportMessage = "PDF saved.";
         }
         catch (Exception ex)
         {
-            _exportError = $"The PDF couldn't be {(_exportMessage is null ? "created" : "opened")}. {ex.Message}";
+            _exportError = $"The PDF wasn't saved. {ex.Message}";
         }
         finally
         {

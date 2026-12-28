@@ -25,6 +25,11 @@ public abstract class TestJournal : IDisposable
 
     protected TestJournal() => Db = NewDatabase();
 
+    /// <summary>The same journal as after closing and opening the app.</summary>
+    protected AppDatabase Reopen() => new(_files[0], Clock);
+
+    protected string FileText() { using var s = new FileStream(_files[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite); using var r = new StreamReader(s, System.Text.Encoding.Latin1); return r.ReadToEnd(); }
+
     protected AppDatabase NewDatabase()
     {
         _files.Add(Path.GetTempFileName());

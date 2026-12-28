@@ -22,10 +22,10 @@ public sealed class AppState
     public TimeOnly ReminderTime { get; private set; } = DefaultReminderTime;
 
     public bool HasPin { get; private set; }
-    public bool LockEnabled { get; private set; }
+    public bool PinHasLetters { get; private set; }
+    public bool HasRecoveryCode { get; private set; }
     public int AutoLockMinutes { get; private set; }
     public bool IsUnlocked { get; private set; } = true;
-    public bool CanLock => LockEnabled && HasPin;
 
     /// <summary>Takes over the saved settings. The first call also decides whether the app starts locked.</summary>
     public void Apply(UserSettings s)
@@ -37,19 +37,20 @@ public sealed class AppState
         ReminderEnabled = s.ReminderEnabled;
         ReminderTime = s.ReminderMinutes is { } minutes and >= 0 and < 24 * 60
             ? TimeOnly.MinValue.AddMinutes(minutes) : DefaultReminderTime;
-        HasPin = !string.IsNullOrWhiteSpace(s.PinHashBase64) && !string.IsNullOrWhiteSpace(s.PinSaltBase64);
-        LockEnabled = s.LockEnabled;
+        HasPin = s.HasPin;
+        PinHasLetters = s.PinHasLetters;
+        HasRecoveryCode = s.RecoveryKeyBase64 is not null;
         AutoLockMinutes = Math.Max(0, s.AutoLockMinutes);
 
-        if (!IsInitialized || !CanLock)
-            IsUnlocked = !CanLock;
+        if (!IsInitialized || !HasPin)
+            IsUnlocked = !HasPin;
         IsInitialized = true;
         Changed?.Invoke();
     }
 
     public void Lock()
     {
-        if (!CanLock || !IsUnlocked)
+        if (!HasPin || !IsUnlocked)
             return;
         IsUnlocked = false;
         Changed?.Invoke();

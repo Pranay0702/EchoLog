@@ -296,6 +296,7 @@ th:last-child, td:last-child { text-align: right; }
 .settings > .small { margin-top: 1.5rem; }
 .pin-form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding: 1.15rem 0; }
 .pin-form label { flex: 1 1 10rem; }
+.pin-form p { flex: 1 1 100%; margin: 0; }
 .export { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .themes { display: grid; grid-template-columns: repeat(3, 7.5rem); gap: .8rem; }
 .theme-option { padding: 0; border: 0; background: none; font-weight: 500; }
@@ -449,3 +450,5 @@ input[type="file"] { position: absolute; inset: 0; width: 100%; opacity: 0; font
 @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
 }
+
+.recovery-code { display: block; margin: 8px 0; font: 600 17px/1.4 ui-monospace, Menlo, monospace; letter-spacing: .04em; user-select: all; }
