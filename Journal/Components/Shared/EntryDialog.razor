@@ -1,0 +1,180 @@
+@using System.Globalization
+@inject AppDatabase Database
+@inject EntryEditorService Editor
+
+<div class="overlay" @onkeydown="OnKeyDown">
+    <div class="entry-dialog" role="dialog" aria-modal="true" aria-labelledby="entry-dialog-title" tabindex="-1" @ref="_panel">
+        <header>
+            <div>
+                <h2 id="entry-dialog-title">@_date.ToString("dddd, d MMMM yyyy")</h2>
+                @if (_draft is { Id: not 0 })
+                {
+                    <div class="muted small">Created @_draft.CreatedAt.ToLocalTime().ToString("g"), updated @_draft.UpdatedAt.ToLocalTime().ToString("g")</div>
+                }
+            </div>
+            <input class="input" type="date" aria-label="Entry date" @key="_dateKey" value="@_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="OnDatePicked" />
+            <button class="btn btn-icon btn-quiet" aria-label="Close" @onclick="() => Guard(CloseAsync)"><Icon Name="close" /></button>
+        </header>
+
+        @if (_draft is not null)
+        {
+            <div class="entry-dialog-body">
+                <EntryEditor @key="_draft" Entry="_draft" TagSuggestions="_tags" CategorySuggestions="_categories"
+                             OnChanged="() => _dirty = true" OnSave="Save" />
+            </div>
+            <footer>
+                <span class="muted small" role="status">@StatusText</span>
+                @if (_draft.Id != 0)
+                {
+                    <button class="btn btn-danger" @onclick="() => _confirmDelete = true">Delete</button>
+                }
+                <button class="btn btn-primary" disabled="@(!CanSave)" @onclick="Save">Save entry</button>
+            </footer>
+        }
+        @if (_error is not null)
+        {
+            <div class="notice notice-error" role="alert">@_error</div>
+        }
+    </div>
+</div>
+
+@if (_confirmDelete)
+{
+    <ConfirmDialog Title="Delete this entry?" Message="@($"Your entry for {_date:D} will be permanently deleted.")"
+                   OnCancel="() => _confirmDelete = false">
+        <Actions><button class="btn btn-danger-solid" @onclick="Delete">Delete entry</button></Actions>
+    </ConfirmDialog>
+}
+@if (_pending is not null)
+{
+    <ConfirmDialog Title="Discard your changes?" Message="@($"What you changed for {_date:D} hasn't been saved.")"
+                   CancelText="Keep editing" OnCancel="KeepEditing">
+        <Actions><button class="btn btn-danger-solid" @onclick="Discard">Discard</button></Actions>
+    </ConfirmDialog>
+}
+
+@code {
+    private ElementReference _panel;
+    private DateOnly _date;
+    private JournalEntry? _draft;
+    private List<string> _tags = [], _categories = [];
+    private bool _dirty, _saving, _confirmDelete;
+    private string? _error;
+    private Func<Task>? _pending;
+    private int _dateKey; // Changing it resets the date box after a cancelled change.
+
+    private bool CanSave => _dirty && !_saving && !string.IsNullOrWhiteSpace(_draft?.Content);
+
+    private string StatusText =>
+        _dirty && string.IsNullOrWhiteSpace(_draft!.Content) ? "Write something to save this entry"
+        : _draft!.WordCount == 1 ? "1 word" : $"{_draft.WordCount:N0} words";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _date = Editor.Date;
+        var entries = await Database.GetEntriesAsync();
+        _tags = entries.SelectMany(e => TextList.Parse(e.Tags))
+            .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
+        _categories = entries.Select(e => e.Category).OfType<string>()
+            .Concat(["Personal", "Work"]).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+        await Load(_date, Editor.PresetMood);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await _panel.FocusAsync();
+    }
+
+    private async Task Load(DateOnly date, string? presetMood = null)
+    {
+        var entry = await Database.GetEntryByDateAsync(date)
+            ?? new JournalEntry { EntryDate = date.ToDateTime(TimeOnly.MinValue) };
+
+        var mood = presetMood ?? (string.IsNullOrWhiteSpace(entry.PrimaryMood) ? Mood.Default : entry.PrimaryMood);
+        _dirty = entry.Id != 0 && presetMood is not null && mood != entry.PrimaryMood;
+        if (mood != entry.PrimaryMood)
+        {
+            entry.PrimaryMood = mood;
+            entry.SecondaryMoods = TextList.Format(TextList.Parse(entry.SecondaryMoods).Where(m => m != mood));
+        }
+
+        (_date, _draft, _error) = (date, entry, null);
+    }
+
+    private async Task Save()
+    {
+        if (!CanSave)
+            return;
+
+        _saving = true;
+        try
+        {
+            await Database.SaveEntryAsync(_draft!);
+            Editor.Close("Entry saved");
+        }
+        catch (Exception ex)
+        {
+            _error = $"Your entry wasn't saved. {ex.Message}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task Delete()
+    {
+        _confirmDelete = false;
+        try
+        {
+            await Database.DeleteEntryAsync(_draft!);
+            Editor.Close("Entry deleted");
+        }
+        catch (Exception ex)
+        {
+            _error = $"The entry wasn't deleted. {ex.Message}";
+        }
+    }
+
+    // Runs the action now, or after the user agrees to lose their changes.
+    private Task Guard(Func<Task> action)
+    {
+        if (!_dirty)
+            return action();
+        _pending = action;
+        return Task.CompletedTask;
+    }
+
+    private Task Discard()
+    {
+        var action = _pending!;
+        _pending = null;
+        _dirty = false;
+        return action();
+    }
+
+    private void KeepEditing()
+    {
+        _pending = null;
+        _dateKey++;
+    }
+
+    private Task CloseAsync()
+    {
+        Editor.Close();
+        return Task.CompletedTask;
+    }
+
+    private Task OnDatePicked(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var date))
+            return Guard(() => Load(date));
+        _dateKey++;
+        return Task.CompletedTask;
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) =>
+        e.Key == "Escape" ? Guard(CloseAsync) : Task.CompletedTask;
+}

@@ -1,0 +1,25 @@
+<button class="entry-item" @onclick="() => Editor.Open(Entry.Date)">
+    <span class="mood-tile tone-@Mood.Tone(Entry.PrimaryMood)" title="@Entry.PrimaryMood">@Mood.Emoji(Entry.PrimaryMood)</span>
+    <span class="entry-main">
+        <span class="entry-head">
+            <span class="entry-title">@(string.IsNullOrWhiteSpace(Entry.Title) ? Entry.Date.ToString("D") : Entry.Title)</span>
+            <span class="muted small">@Entry.Date.ToString("d MMM yyyy")</span>
+        </span>
+        <span class="entry-excerpt">@MarkdownText.ToPlain(Entry.Content)</span>
+        <span class="entry-tags">
+            @if (!string.IsNullOrWhiteSpace(Entry.Category))
+            {
+                <span class="tag tag-category">@Entry.Category</span>
+            }
+            @foreach (var tag in TextList.Parse(Entry.Tags))
+            {
+                <span class="tag">#@tag</span>
+            }
+        </span>
+    </span>
+</button>
+
+@code {
+    [Inject] private EntryEditorService Editor { get; set; } = default!;
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+}

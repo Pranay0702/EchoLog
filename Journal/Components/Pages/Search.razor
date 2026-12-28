@@ -1,0 +1,113 @@
+@page "/search"
+@inherits EntriesPage
+@inject AppState AppState
+
+<header class="page-head">
+    <div>
+        <h1 tabindex="-1">Search</h1>
+        <div class="subtitle">Find entries by text, mood, tag, category or date.</div>
+    </div>
+</header>
+
+@if (Entries is null)
+{
+    return;
+}
+
+<section class="card filters">
+    <div class="filter-search">
+        <Icon Name="search" />
+        <input class="input" type="search" aria-label="Search titles and content" placeholder="Search titles and content"
+               value="@_search" @oninput="e => Filter(() => _search = Text(e))" />
+    </div>
+    <label>Mood
+        <select class="input" value="@_mood" @onchange="e => Filter(() => _mood = Text(e))">
+            <option value="">All moods</option>
+            @foreach (var mood in Mood.All)
+            {
+                <option value="@mood">@mood</option>
+            }
+        </select>
+    </label>
+    <label>Tag
+        <select class="input" value="@_tag" @onchange="e => Filter(() => _tag = Text(e))">
+            <option value="">All tags</option>
+            @foreach (var tag in Entries.SelectMany(e => TextList.Parse(e.Tags)).Distinct(StringComparer.OrdinalIgnoreCase).Order())
+            {
+                <option value="@tag">@tag</option>
+            }
+        </select>
+    </label>
+    <label>Category
+        <select class="input" value="@_category" @onchange="e => Filter(() => _category = Text(e))">
+            <option value="">All categories</option>
+            @foreach (var category in Entries.Select(e => e.Category).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order())
+            {
+                <option value="@category">@category</option>
+            }
+        </select>
+    </label>
+    <label>From <input class="input" type="date" value="@_from" @onchange="e => Filter(() => _from = Text(e))" /></label>
+    <label>To <input class="input" type="date" value="@_to" @onchange="e => Filter(() => _to = Text(e))" /></label>
+</section>
+
+<div class="section-head">
+    <h2 role="status">@(_matches.Count == 1 ? "1 entry" : $"{_matches.Count:N0} entries")</h2>
+    @if (HasFilters)
+    {
+        <button class="btn btn-quiet" @onclick="Clear">Clear filters</button>
+    }
+</div>
+
+@if (_matches.Count == 0)
+{
+    <div class="card empty">
+        <h2>@(HasFilters ? "No entries match" : "No entries yet")</h2>
+        <p>@(HasFilters ? "Try different words, or clear the filters." : "Entries you write will be listed here.")</p>
+    </div>
+    return;
+}
+
+<div class="card entry-list">
+    @foreach (var entry in _matches.Skip(_page * AppState.PageSize).Take(AppState.PageSize))
+    {
+        <EntryItem @key="entry.Id" Entry="entry" />
+    }
+</div>
+<Pager @bind-Page="_page" ItemCount="_matches.Count" PageSize="AppState.PageSize" />
+
+@code {
+    private List<JournalEntry> _matches = [];
+    private int _page;
+    private string _search = "", _mood = "", _tag = "", _category = "", _from = "", _to = "";
+
+    private bool HasFilters => (_search + _mood + _tag + _category + _from + _to).Length > 0;
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    protected override void OnEntriesLoaded() => _matches = Entries!.Where(Matches).ToList();
+
+    // Any filter change goes back to the first page.
+    private void Filter(Action change)
+    {
+        change();
+        _page = 0;
+        OnEntriesLoaded();
+    }
+
+    private void Clear() => Filter(() => _search = _mood = _tag = _category = _from = _to = "");
+
+    private bool Matches(JournalEntry e)
+    {
+        const StringComparison ignoreCase = StringComparison.OrdinalIgnoreCase;
+        var query = _search.Trim();
+        var day = e.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+        return (query.Length == 0 || e.Title.Contains(query, ignoreCase) || e.Content.Contains(query, ignoreCase))
+            && (_mood.Length == 0 || TextList.Parse($"{e.PrimaryMood},{e.SecondaryMoods}").Contains(_mood, StringComparer.OrdinalIgnoreCase))
+            && (_tag.Length == 0 || TextList.Parse(e.Tags).Contains(_tag, StringComparer.OrdinalIgnoreCase))
+            && (_category.Length == 0 || string.Equals(e.Category, _category, ignoreCase))
+            && (_from.Length == 0 || string.CompareOrdinal(day, _from) >= 0)
+            && (_to.Length == 0 || string.CompareOrdinal(day, _to) <= 0);
+    }
+}

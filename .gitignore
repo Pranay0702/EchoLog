@@ -1,0 +1,8 @@
+bin/
+obj/
+.DS_Store
+.vs/
+*.user
+
+# Reference copy downloaded from OneDrive
+/echoLog/

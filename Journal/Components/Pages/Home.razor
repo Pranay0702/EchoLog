@@ -1,201 +1,189 @@
 @page "/"
-@inject Journal.Data.AppDatabase Database
-@inject Journal.Services.StreakService Streaks
+@inherits EntriesPage
+@inject StreakService Streaks
+@inject PdfExportService Pdf
+@inject AppState AppState
 
-<h1>Daily Journal</h1>
+<header class="page-head">
+    <div>
+        <h1 tabindex="-1">Welcome back</h1>
+        <div class="subtitle"><Icon Name="calendar" />@Today.ToString("dddd, d MMMM yyyy")</div>
+    </div>
+    <button class="btn btn-primary btn-large" @onclick="() => Editor.Open(Today)">
+        @if (TodayEntry is null)
+        {
+            <Icon Name="plus" /><span>New Entry</span>
+        }
+        else
+        {
+            <Icon Name="write" /><span>Edit Today's Entry</span>
+        }
+    </button>
+</header>
 
-<div class="row g-3">
-    <div class="col-12 col-lg-7">
-        <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
-            <div>
-                <label class="form-label">Entry date</label>
-                <input class="form-control" type="date" value="@SelectedDateString" @onchange="OnSelectedDateChanged" />
+@if (Entries is null)
+{
+    return;
+}
+
+<div class="home">
+    <div class="home-side">
+        <section class="card">
+            <h2 class="kicker">Writing streaks</h2>
+            <div class="streaks">
+                <div><strong>@_streak.CurrentStreakDays</strong><span>Current days</span></div>
+                <div class="is-best"><strong>@_streak.LongestStreakDays</strong><span>Best streak</span></div>
             </div>
-            <div class="d-flex gap-2">
-                <button class="btn btn-outline-secondary" @onclick="GoToToday">Today</button>
-                <button class="btn btn-outline-secondary" @onclick="LoadSelectedDate">Load</button>
-            </div>
-            <div class="ms-auto text-muted small">
-                @if (CurrentEntry.Id != 0)
+            <div class="week" aria-hidden="true">
+                @foreach (var day in Week)
                 {
-                    <div>Created: @CurrentEntry.CreatedAt.ToLocalTime().ToString("g")</div>
-                    <div>Updated: @CurrentEntry.UpdatedAt.ToLocalTime().ToString("g")</div>
+                    <span class="@(Entries.Any(e => e.Date == day) ? "is-written" : "") @(day == Today ? "is-today" : "")"><i></i>@day.ToString("ddd")[..1]</span>
                 }
             </div>
-        </div>
+            <p class="muted small">@GoalText</p>
+        </section>
 
-        @if (!string.IsNullOrWhiteSpace(StatusMessage))
-        {
-            <div class="alert alert-success py-2">@StatusMessage</div>
-        }
-        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-        {
-            <div class="alert alert-danger py-2">@ErrorMessage</div>
-        }
+        <section class="card">
+            <h2 class="kicker">Quick mood</h2>
+            <div class="quick-moods">
+                @foreach (var (label, mood) in Mood.Quick)
+                {
+                    <button aria-pressed="@(TodayEntry is not null && Mood.Tone(TodayEntry.PrimaryMood) == Mood.Tone(mood) ? "true" : "false")"
+                            @onclick="() => Editor.Open(Today, mood)">
+                        <span aria-hidden="true">@Mood.Emoji(mood)</span>@label
+                    </button>
+                }
+            </div>
+        </section>
 
-        <EntryEditor Entry="CurrentEntry"
-                    OnSave="SaveCurrent"
-                    OnDelete="DeleteCurrent"
-                    ShowDelete="@(CurrentEntry.Id != 0)"
-                    TagSuggestions="TagSuggestions" />
+        <section class="card tip">
+            <h2><Icon Name="tip" />Journaling tip</h2>
+            <p>@Tips[Today.DayOfYear % Tips.Length]</p>
+        </section>
     </div>
 
-    <div class="col-12 col-lg-5">
-        <div class="card mb-3">
-            <div class="card-body">
-                <h5 class="card-title mb-3">Streaks</h5>
-                <div class="d-flex justify-content-between">
-                    <div>
-                        <div class="text-muted small">Current streak</div>
-                        <div class="fs-4 fw-semibold">@StreakSummary.CurrentStreakDays</div>
-                    </div>
-                    <div>
-                        <div class="text-muted small">Longest streak</div>
-                        <div class="fs-4 fw-semibold">@StreakSummary.LongestStreakDays</div>
-                    </div>
-                    <div>
-                        <div class="text-muted small">Missed (30d)</div>
-                        <div class="fs-4 fw-semibold">@StreakSummary.MissedDaysLast30</div>
-                    </div>
-                </div>
-                <div class="text-muted small mt-2">
-                    Streaks are based on having at least one saved entry per day.
-                </div>
-            </div>
+    <div class="home-main">
+        <div class="section-head">
+            <h2>Latest entry</h2>
+            <a href="search">View history</a>
         </div>
+        @if (Entries.FirstOrDefault(e => e.Date <= Today) is { } latest)
+        {
+            <article class="latest tone-@Mood.Tone(latest.PrimaryMood)">
+                <div class="hero" aria-hidden="true">
+                    <svg viewBox="0 0 800 180" preserveAspectRatio="xMidYMax slice">
+                        <circle cx="610" cy="66" r="28" />
+                        <path opacity=".25" d="M0 120 130 70l110 45L390 40l140 70 120-40 150 60v50H0z" />
+                        <path opacity=".45" d="M0 150l170-55 130 45 170-60 150 55 180-40v85H0z" />
+                        <path opacity=".8" d="M0 170q200-60 400-20t400-25v55H0z" />
+                    </svg>
+                </div>
+                <div class="latest-body">
+                    <div class="latest-title">
+                        <div>
+                            <h3>@latest.Title</h3>
+                            <div class="muted small">@latest.Date.ToString("d MMM yyyy"), last edited @latest.UpdatedAt.ToLocalTime().ToString("g")</div>
+                        </div>
+                        <span class="mood-tile tone-@Mood.Tone(latest.PrimaryMood)" title="@latest.PrimaryMood">@Mood.Emoji(latest.PrimaryMood)</span>
+                    </div>
+                    <p class="latest-excerpt">@MarkdownText.ToPlain(latest.Content)</p>
+                    <div class="latest-foot">
+                        <div class="entry-tags">
+                            @foreach (var tag in TextList.Parse(latest.Tags).Take(4))
+                            {
+                                <span class="tag">#@tag</span>
+                            }
+                        </div>
+                        @if (PdfExportService.IsSupported)
+                        {
+                            <button class="btn" disabled="@_exporting" @onclick="() => Export(latest)"><Icon Name="download" />Export</button>
+                        }
+                        <button class="btn" @onclick="() => Editor.Open(latest.Date)"><Icon Name="write" />Open</button>
+                    </div>
+                    @if (_error is not null)
+                    {
+                        <div class="notice notice-error" role="alert">@_error</div>
+                    }
+                </div>
+            </article>
 
-        <h5 class="mb-2">Past entries</h5>
-        <EntryList Entries="Entries"
-                   PageSize="@PageSize"
-                   OnSelectDate="OnSelectFromList"
-                   OnDelete="DeleteFromList" />
+            var past = Entries.Where(e => e != latest).ToList();
+            if (past.Count > 0)
+            {
+                <div class="section-head"><h2>Past entries</h2><span class="muted small">@past.Count.ToString("N0") more</span></div>
+                <div class="card entry-list">
+                    @foreach (var entry in past.Skip(_page * AppState.PageSize).Take(AppState.PageSize))
+                    {
+                        <EntryItem @key="entry.Id" Entry="entry" />
+                    }
+                </div>
+                <Pager @bind-Page="_page" ItemCount="past.Count" PageSize="AppState.PageSize" />
+            }
+        }
+        else
+        {
+            <div class="card empty">
+                <span class="mood-tile">📝</span>
+                <h2>Start your journal</h2>
+                <p>Your latest entry will show up here once you've written one.</p>
+                <button class="btn btn-primary" @onclick="() => Editor.Open(Today)">Write your first entry</button>
+            </div>
+        }
     </div>
 </div>
 
 @code {
-    private List<Journal.Models.JournalEntry> Entries { get; set; } = new();
-    private Journal.Models.JournalEntry CurrentEntry { get; set; } = new();
+    private static readonly string[] Tips =
+    [
+        "Name three things you're grateful for today, no matter how small they seem.",
+        "Stuck? Describe the room you're in, then how it makes you feel.",
+        "Write about one conversation that stayed with you.",
+        "Two honest sentences are better than a page you never start.",
+        "What drained you today, and what gave you energy?",
+        "Write to yourself a year from now. What should they remember?",
+        "Pick one moment from today and describe it with all five senses.",
+        "What would you do differently if today started again?",
+        "Note one thing you learned today, even a tiny one."
+    ];
 
-    private DateOnly SelectedDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
-    private string SelectedDateString
+    private StreakService.StreakSummary _streak = new(0, 0, 0);
+    private int _page;
+    private bool _exporting;
+    private string? _error;
+
+    private JournalEntry? TodayEntry => Entries?.FirstOrDefault(e => e.Date == Today);
+
+    // Monday to Sunday of the current week.
+    private static IEnumerable<DateOnly> Week =>
+        Enumerable.Range(0, 7).Select(i => Today.AddDays(i - ((int)Today.DayOfWeek + 6) % 7));
+
+    private string GoalText
     {
-        get => SelectedDate.ToString("yyyy-MM-dd");
-        set => SelectedDate = DateOnly.TryParse(value, out var d) ? d : DateOnly.FromDateTime(DateTime.Today);
-    }
-
-    private int PageSize { get; set; } = 10;
-    private List<string> TagSuggestions { get; set; } = new();
-
-    private Journal.Services.StreakService.StreakSummary StreakSummary { get; set; } =
-        new(0, 0, 0, Array.Empty<DateOnly>());
-
-    private string? StatusMessage { get; set; }
-    private string? ErrorMessage { get; set; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        var settings = await Database.GetSettingsAsync();
-        PageSize = settings.PageSize <= 0 ? 10 : settings.PageSize;
-
-        await ReloadEntriesAsync();
-        await LoadEntryAsync(SelectedDate);
-    }
-
-    private async Task ReloadEntriesAsync()
-    {
-        Entries = await Database.GetEntriesAsync();
-        StreakSummary = Streaks.Calculate(Entries);
-        TagSuggestions = await Database.GetAllTagsAsync();
-        StateHasChanged();
-    }
-
-    private async Task LoadEntryAsync(DateOnly date)
-    {
-        StatusMessage = null;
-        ErrorMessage = null;
-
-        SelectedDate = date;
-
-        var existing = await Database.GetEntryByDateAsync(date);
-        if (existing is not null)
+        get
         {
-            CurrentEntry = existing;
-            if (string.IsNullOrWhiteSpace(CurrentEntry.PrimaryMood))
-                CurrentEntry.PrimaryMood = "Happy";
-            return;
+            var left = AppState.WeeklyGoal - Week.Count(d => Entries!.Any(e => e.Date == d));
+            return left <= 0 ? $"You reached your goal of {AppState.WeeklyGoal} days this week."
+                : $"{left} more {(left == 1 ? "day" : "days")} to reach your weekly goal of {AppState.WeeklyGoal}.";
         }
-
-        CurrentEntry = new Journal.Models.JournalEntry
-        {
-            EntryDate = date.ToDateTime(TimeOnly.MinValue),
-            Title = date.ToString("D"),
-            Content = "",
-            PrimaryMood = "Happy",
-            SecondaryMoods = "",
-            Tags = ""
-        };
     }
 
-    private async Task SaveCurrent()
+    protected override void OnEntriesLoaded() => _streak = Streaks.Calculate(Entries!);
+
+    private async Task Export(JournalEntry entry)
     {
+        _exporting = true;
+        _error = null;
         try
         {
-            ErrorMessage = null;
-
-            var secondary = (CurrentEntry.SecondaryMoods ?? "")
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-
-            var tags = (CurrentEntry.Tags ?? "")
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-
-            CurrentEntry = await Database.SaveDailyEntryAsync(
-                date: SelectedDate,
-                title: CurrentEntry.Title,
-                content: CurrentEntry.Content,
-                primaryMood: CurrentEntry.PrimaryMood,
-                secondaryMoods: secondary,
-                tags: tags);
-
-            StatusMessage = "Saved.";
-            await ReloadEntriesAsync();
+            await Pdf.OpenAsync(await Pdf.ExportAsync([entry], entry.Date, entry.Date));
         }
         catch (Exception ex)
         {
-            StatusMessage = null;
-            ErrorMessage = ex.Message;
+            _error = $"The PDF couldn't be exported. {ex.Message}";
         }
-    }
-
-    private async Task DeleteCurrent()
-    {
-        if (CurrentEntry.Id == 0)
-            return;
-
-        await Database.DeleteEntryAsync(CurrentEntry);
-        StatusMessage = "Deleted.";
-        await ReloadEntriesAsync();
-        await LoadEntryAsync(SelectedDate);
-    }
-
-    private Task OnSelectFromList(DateOnly date) => LoadEntryAsync(date);
-
-    private async Task DeleteFromList(Journal.Models.JournalEntry entry)
-    {
-        await Database.DeleteEntryAsync(entry);
-        await ReloadEntriesAsync();
-
-        // If the deleted entry is currently open, reset it.
-        if (DateOnly.FromDateTime(CurrentEntry.EntryDate) == DateOnly.FromDateTime(entry.EntryDate))
-            await LoadEntryAsync(SelectedDate);
-    }
-
-    private Task GoToToday() => LoadEntryAsync(DateOnly.FromDateTime(DateTime.Today));
-    private Task LoadSelectedDate() => LoadEntryAsync(SelectedDate);
-
-    private void OnSelectedDateChanged(ChangeEventArgs e)
-    {
-        SelectedDateString = e.Value?.ToString() ?? SelectedDateString;
+        finally
+        {
+            _exporting = false;
+        }
     }
 }

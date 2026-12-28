@@ -7,7 +7,8 @@ public class JournalEntry
     [PrimaryKey, AutoIncrement]
     public int Id { get; set; }
 
-    [Indexed, Unique]
+    // [Unique] already creates an index. Adding [Indexed] as well makes sqlite-net throw on startup.
+    [Unique]
     public DateTime EntryDate { get; set; }
 
     public DateTime CreatedAt { get; set; }
@@ -22,6 +23,10 @@ public class JournalEntry
     public string? Tags { get; set; }
     public string? Category { get; set; }
 
-    public int WordCount => 
-        string.IsNullOrWhiteSpace(Content) ? 0 : Content.Split(' ').Length;
+    [Ignore]
+    public DateOnly Date => DateOnly.FromDateTime(EntryDate);
+
+    [Ignore]
+    public int WordCount =>
+        (Content ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 }

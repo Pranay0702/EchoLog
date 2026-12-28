@@ -21,13 +21,13 @@ public sealed class AnalyticsService
 
         foreach (var e in entryList)
         {
-            foreach (var mood in EnumerateMoods(e))
+            foreach (var mood in TextList.Parse($"{e.PrimaryMood},{e.SecondaryMoods}"))
             {
                 if (!moodCounts.TryAdd(mood, 1))
                     moodCounts[mood]++;
             }
 
-            foreach (var tag in EnumerateTags(e))
+            foreach (var tag in TextList.Parse(e.Tags))
             {
                 if (!tagCounts.TryAdd(tag, 1))
                     tagCounts[tag]++;
@@ -63,26 +63,5 @@ public sealed class AnalyticsService
             MoodCounts: moodList,
             TagCounts: tagList,
             WordCountTrend: trend);
-    }
-
-    private static IEnumerable<string> EnumerateMoods(JournalEntry e)
-    {
-        if (!string.IsNullOrWhiteSpace(e.PrimaryMood))
-            yield return e.PrimaryMood.Trim();
-
-        if (!string.IsNullOrWhiteSpace(e.SecondaryMoods))
-        {
-            foreach (var m in e.SecondaryMoods.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                yield return m;
-        }
-    }
-
-    private static IEnumerable<string> EnumerateTags(JournalEntry e)
-    {
-        if (string.IsNullOrWhiteSpace(e.Tags))
-            yield break;
-
-        foreach (var t in e.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            yield return t;
     }
 }

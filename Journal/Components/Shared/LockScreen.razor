@@ -1,65 +1,43 @@
-@inject Journal.Data.SecurityService Security
-@inject Journal.Services.AppState AppState
+@inject SecurityService Security
+@inject AppState AppState
 
-@if (AppState.LockEnabled && AppState.HasPin && !AppState.IsUnlocked)
-{
-    <div class="lock-overlay">
-        <div class="lock-card card">
-            <div class="card-body">
-                <h4 class="card-title mb-2">Journal locked</h4>
-                <p class="text-muted mb-3">Enter your PIN to unlock.</p>
-
-                <input class="form-control mb-2"
-                       type="password"
-                       inputmode="numeric"
-                       autocomplete="off"
-                       placeholder="PIN"
-                       @bind="Pin"
-                       @bind:event="oninput" />
-
-                @if (!string.IsNullOrWhiteSpace(Error))
-                {
-                    <div class="alert alert-danger py-2 mb-2">@Error</div>
-                }
-
-                <button class="btn btn-primary w-100" @onclick="Unlock" disabled="@IsBusy">
-                    Unlock
-                </button>
-            </div>
-        </div>
-    </div>
-}
+<div class="lock">
+    <form class="lock-panel" @onsubmit="Unlock">
+        <Icon Name="lock" />
+        <h1>EchoLog is locked</h1>
+        <label class="label" for="pin">Enter your PIN</label>
+        <input id="pin" class="input" type="password" autocomplete="off" @ref="_input"
+               @bind="_pin" @bind:event="oninput" aria-describedby="pin-error" />
+        <div id="pin-error" class="error" role="alert">@_error</div>
+        <button class="btn btn-primary" type="submit" disabled="@(_busy || _pin.Length == 0)">Unlock</button>
+    </form>
+</div>
 
 @code {
-    private string Pin { get; set; } = "";
-    private string? Error { get; set; }
-    private bool IsBusy { get; set; }
+    private ElementReference _input;
+    private string _pin = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await _input.FocusAsync();
+    }
 
     private async Task Unlock()
     {
-        if (IsBusy)
+        if (_busy || _pin.Length == 0)
             return;
 
-        IsBusy = true;
-        Error = null;
+        _busy = true;
+        var ok = await Security.VerifyPinAsync(_pin);
+        _busy = false;
+        _pin = "";
 
-        try
-        {
-            var ok = await Security.VerifyPinAsync(Pin);
-            if (!ok)
-            {
-                Error = "Incorrect PIN.";
-                Pin = "";
-                return;
-            }
-
+        if (ok)
             AppState.Unlock();
-            Pin = "";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        else
+            _error = "That PIN isn't right. Try again.";
     }
 }
-

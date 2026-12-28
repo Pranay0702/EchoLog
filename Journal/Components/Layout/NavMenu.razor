@@ -1,32 +1,29 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">Journal</a>
+@inject AppState AppState
+
+<nav class="nav" aria-label="Main">
+    <div class="brand">
+        <span class="brand-mark"><Icon Name="book" /></span>
+        <span>EchoLog<small>JOURNAL DESKTOP</small></span>
     </div>
-</div>
+    <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="home" /><span>Home</span></NavLink>
+    <NavLink class="nav-link" href="calendar"><Icon Name="calendar" /><span>Calendar</span></NavLink>
+    <NavLink class="nav-link" href="analytics"><Icon Name="insights" /><span>Analytics</span></NavLink>
+    <NavLink class="nav-link" href="search"><Icon Name="search" /><span>Search</span></NavLink>
+    <NavLink class="nav-link" href="settings"><Icon Name="settings" /><span>Settings</span></NavLink>
+    <div class="nav-end">
+        @if (CanLock)
+        {
+            <button class="nav-link" @onclick="AppState.Lock"><Icon Name="lock" /><span>Lock</span></button>
+        }
+        <div class="storage"><span class="kicker">Storage</span>@Size on this device</div>
+    </div>
+</nav>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler"/>
+@code {
+    [Parameter] public bool CanLock { get; set; }
+    [Parameter] public long StorageBytes { get; set; }
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="calendar">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Calendar
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="analytics">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Analytics
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="settings">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Settings
-            </NavLink>
-        </div>
-    </nav>
-</div>
+    private string Size => StorageBytes < 1024 * 1024
+        ? $"{StorageBytes / 1024.0:N0} KB"
+        : $"{StorageBytes / 1024.0 / 1024:N1} MB";
+}

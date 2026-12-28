@@ -1,3 +1,5 @@
+using Journal.Models;
+
 namespace Journal.Services;
 
 public sealed class AppState
@@ -6,21 +8,31 @@ public sealed class AppState
 
     public string Theme { get; private set; } = "light";
 
+    /// <summary>False until saved settings are loaded, so nothing shows before the lock is known.</summary>
+    public bool IsInitialized { get; private set; }
+
     // Locking
     public bool LockEnabled { get; private set; }
     public bool HasPin { get; private set; }
     public bool IsUnlocked { get; private set; } = true;
+    public bool CanLock => LockEnabled && HasPin;
 
     // UI preferences
     public int PageSize { get; private set; } = 10;
 
-    public void Initialize(string theme, int pageSize, bool lockEnabled, bool hasPin)
+    public int WeeklyGoal { get; private set; } = DefaultWeeklyGoal;
+    private const int DefaultWeeklyGoal = 5;
+
+    public void Initialize(UserSettings settings, bool hasPin)
     {
+        var (theme, pageSize, lockEnabled) = (settings.Theme, settings.PageSize, settings.LockEnabled);
+        WeeklyGoal = settings.WeeklyGoal is >= 1 and <= 7 ? settings.WeeklyGoal : DefaultWeeklyGoal;
         Theme = string.IsNullOrWhiteSpace(theme) ? "light" : theme.Trim().ToLowerInvariant();
         PageSize = pageSize <= 0 ? 10 : pageSize;
         LockEnabled = lockEnabled;
         HasPin = hasPin;
         IsUnlocked = !(LockEnabled && HasPin);
+        IsInitialized = true;
         Changed?.Invoke();
     }
 
@@ -33,6 +45,12 @@ public sealed class AppState
     public void SetPageSize(int pageSize)
     {
         PageSize = pageSize <= 0 ? 10 : pageSize;
+        Changed?.Invoke();
+    }
+
+    public void SetWeeklyGoal(int days)
+    {
+        WeeklyGoal = Math.Clamp(days, 1, 7);
         Changed?.Invoke();
     }
 

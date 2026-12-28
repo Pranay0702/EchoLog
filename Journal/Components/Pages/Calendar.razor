@@ -1,0 +1,117 @@
+@page "/calendar"
+@inherits EntriesPage
+
+<header class="page-head">
+    <div class="month-nav">
+        <h1 tabindex="-1">@_month.ToString("MMMM yyyy")</h1>
+        <button class="btn btn-icon" aria-label="Previous month" @onclick="() => _month = _month.AddMonths(-1)"><Icon Name="left" /></button>
+        <button class="btn btn-icon" aria-label="Next month" @onclick="() => _month = _month.AddMonths(1)"><Icon Name="right" /></button>
+        <button class="btn" @onclick="() => Select(Today)">Today</button>
+    </div>
+    <button class="btn btn-primary btn-large" @onclick="() => Editor.Open(_selected)"><Icon Name="@(Selected is null ? "plus" : "write")" /><span>@(Selected is null ? "New Entry" : "Edit Entry")</span></button>
+</header>
+
+@if (Entries is null)
+{
+    return;
+}
+
+<div class="calendar-layout">
+    <div class="calendar">
+        @foreach (var name in DayNames)
+        {
+            <span class="day-name" aria-hidden="true">@name</span>
+        }
+        @foreach (var day in Days)
+        {
+            var entry = _byDate.GetValueOrDefault(day);
+            <button class="day @(day.Month != _month.Month ? "is-outside" : "") @(day == Today ? "is-today" : "") @(entry is null ? "" : $"has-entry tone-{Mood.Tone(entry.PrimaryMood)}")"
+                    aria-pressed="@(day == _selected ? "true" : "false")"
+                    aria-label="@($"{day:D}{(entry is null ? "" : $", {entry.PrimaryMood}")}")"
+                    @onclick="() => Select(day)" @ondblclick="() => Editor.Open(day)">
+                <span class="day-number">@day.Day</span>
+                @if (entry is not null)
+                {
+                    <span class="day-emoji">@Mood.Emoji(entry.PrimaryMood)</span>
+                }
+            </button>
+        }
+    </div>
+
+    <aside class="calendar-side">
+        <section class="card">
+            <h2 class="kicker">Month stats</h2>
+            <dl class="facts">
+                <div><dt>Entries</dt><dd>@MonthEntries.Count</dd></div>
+                <div><dt>Most common mood</dt><dd>@TopMood</dd></div>
+                <div><dt>Words</dt><dd>@MonthEntries.Sum(e => e.WordCount).ToString("N0")</dd></div>
+            </dl>
+            @if (DaysSoFar > 0)
+            {
+                <div class="meter"><i style="width:@Consistency%"></i></div>
+                <p class="muted small">You wrote on @Consistency% of days this month.</p>
+            }
+        </section>
+
+        <section class="card day-panel">
+            <div class="muted small">@_selected.ToString("D")</div>
+            @if (Selected is { } selected)
+            {
+                <h2>@Mood.Emoji(selected.PrimaryMood) @selected.Title</h2>
+                <div class="prose">@MarkdownText.ToHtml(selected.Content)</div>
+                <div class="entry-tags">
+                    @foreach (var tag in TextList.Parse(selected.Tags))
+                    {
+                        <span class="tag">#@tag</span>
+                    }
+                </div>
+            }
+            else
+            {
+                <h2>No entry for this day</h2>
+                <button class="btn" @onclick="() => Editor.Open(_selected)">Write one</button>
+            }
+        </section>
+    </aside>
+</div>
+
+@code {
+    private static readonly string[] DayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    private Dictionary<DateOnly, JournalEntry> _byDate = [];
+    private DateOnly _selected = Today;
+    private DateOnly _month = FirstOfMonth(Today);
+
+    private JournalEntry? Selected => _byDate.GetValueOrDefault(_selected);
+
+    private List<JournalEntry> MonthEntries =>
+        Entries!.Where(e => FirstOfMonth(e.Date) == _month).ToList();
+
+    private string TopMood =>
+        MonthEntries.GroupBy(e => e.PrimaryMood).MaxBy(g => g.Count()) is { } top ? $"{Mood.Emoji(top.Key)} {top.Key}" : "None yet";
+
+    // Days of the shown month that have happened.
+    private int DaysSoFar => Math.Clamp(Today.DayNumber - _month.DayNumber + 1, 0, DateTime.DaysInMonth(_month.Year, _month.Month));
+    private int Consistency => MonthEntries.Count(e => e.Date <= Today) * 100 / DaysSoFar;
+
+    private IEnumerable<DateOnly> Days
+    {
+        get
+        {
+            var offset = (int)_month.DayOfWeek;
+            var weeks = (offset + DateTime.DaysInMonth(_month.Year, _month.Month) + 6) / 7;
+            return Enumerable.Range(0, weeks * 7).Select(i => _month.AddDays(i - offset));
+        }
+    }
+
+    protected override void OnEntriesLoaded() =>
+        _byDate = Entries!.DistinctBy(e => e.Date).ToDictionary(e => e.Date);
+
+    private static DateOnly FirstOfMonth(DateOnly d) => new(d.Year, d.Month, 1);
+
+    private void Select(DateOnly day)
+    {
+        _selected = day;
+        _month = FirstOfMonth(day);
+    }
+}

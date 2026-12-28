@@ -14,6 +14,9 @@ public sealed class UserSettings
     // Journal list preferences
     public int PageSize { get; set; } = 10;
 
+    // Days per week the user wants to write. Rows saved by older versions read as 0.
+    public int WeeklyGoal { get; set; } = 5;
+
     // Security
     public bool LockEnabled { get; set; } = false;
     public string? PinSaltBase64 { get; set; }

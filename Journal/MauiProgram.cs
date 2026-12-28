@@ -9,19 +9,14 @@ public static class MauiProgram
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
-        builder
-            .UseMauiApp<App>()
-            .ConfigureFonts(fonts =>
-            {
-                fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-            });
+        builder.UseMauiApp<App>();
 
         builder.Services.AddMauiBlazorWebView();
 
         builder.Services.AddSingleton<AppDatabase>(sp =>
         {
             var path = Path.Combine(
-                FileSystem.AppDataDirectory, "journal.db");
+                FileSystem.AppDataDirectory, "echolog.db");
             return new AppDatabase(path);
         });
 
@@ -30,6 +25,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<StreakService>();
         builder.Services.AddSingleton<PdfExportService>();
         builder.Services.AddSingleton<AppState>();
+        builder.Services.AddSingleton<EntryEditorService>();
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

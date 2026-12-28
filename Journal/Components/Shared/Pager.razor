@@ -1,0 +1,24 @@
+@if (PageCount > 1)
+{
+    <div class="pager">
+        <button class="btn" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">Newer</button>
+        <span class="muted">Page @(Page + 1) of @PageCount</span>
+        <button class="btn" disabled="@(Page >= PageCount - 1)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">Older</button>
+    </div>
+}
+
+@code {
+    [Parameter] public int Page { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+    [Parameter, EditorRequired] public int ItemCount { get; set; }
+    [Parameter, EditorRequired] public int PageSize { get; set; }
+
+    private int PageCount => (ItemCount + PageSize - 1) / PageSize;
+
+    // Deleting the last entry on the last page would otherwise leave an empty page.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Page > 0 && Page >= PageCount)
+            await PageChanged.InvokeAsync(Math.Max(0, PageCount - 1));
+    }
+}

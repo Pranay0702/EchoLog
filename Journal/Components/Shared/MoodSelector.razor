@@ -1,100 +1,56 @@
-@using Journal.Models
-
-<div class="mb-3">
-    <label class="form-label">Primary mood (required)</label>
-    <select class="form-select" value="@PrimaryMood" @onchange="OnPrimaryChanged">
-        @foreach (var group in Mood.Categories)
+<fieldset class="field">
+    <legend class="label">Primary mood</legend>
+    <div class="mood-groups">
+        @foreach (var (group, moods) in Mood.Categories)
         {
-            <optgroup label="@group.Key">
-                @foreach (var mood in group.Value)
+            <div class="chips" role="group" aria-label="@group">
+                @foreach (var mood in moods)
                 {
-                    <option value="@mood">@mood</option>
+                    <button type="button" class="chip tone-@Mood.Tone(mood)" aria-pressed="@Pressed(mood == Primary)"
+                            @onclick="() => PickPrimary(mood)"><span aria-hidden="true">@Mood.Emoji(mood)</span> @mood</button>
                 }
-            </optgroup>
+            </div>
         }
-    </select>
-</div>
+    </div>
+</fieldset>
 
-<div class="mb-3">
-    <label class="form-label">Secondary moods (up to @MaxSecondary)</label>
-    <div class="d-flex flex-wrap gap-2">
-        @foreach (var mood in AllMoods)
+<fieldset class="field">
+    <legend class="label">Secondary moods <span class="muted">(up to @MaxSecondary)</span></legend>
+    <div class="chips">
+        @foreach (var mood in Mood.All.Where(m => m != Primary))
         {
-            if (string.Equals(mood, PrimaryMood, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var isChecked = SecondaryMoods.Contains(mood, StringComparer.OrdinalIgnoreCase);
-            var disabled = !isChecked && SecondaryMoods.Count >= MaxSecondary;
-
-            <label class="form-check form-check-inline m-0">
-                <input class="form-check-input"
-                       type="checkbox"
-                       checked="@isChecked"
-                       disabled="@disabled"
-                       @onchange="(e) => OnSecondaryToggled(mood, (bool?)e.Value == true)" />
-                <span class="form-check-label">@mood</span>
-            </label>
+            var on = Secondary.Contains(mood);
+            <button type="button" class="chip chip-small tone-@Mood.Tone(mood)" aria-pressed="@Pressed(on)"
+                    disabled="@(!on && Secondary.Count >= MaxSecondary)"
+                    @onclick="() => ToggleSecondary(mood)">@mood</button>
         }
     </div>
-    <div class="form-text">
-        Tip: secondary moods are optional, and you can pick at most @MaxSecondary.
-    </div>
-</div>
+</fieldset>
 
 @code {
-    [Parameter] public string PrimaryMood { get; set; } = "Happy";
-    [Parameter] public EventCallback<string> PrimaryMoodChanged { get; set; }
+    private const int MaxSecondary = 2;
 
-    [Parameter] public List<string> SecondaryMoods { get; set; } = new();
-    [Parameter] public EventCallback<List<string>> SecondaryMoodsChanged { get; set; }
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
 
-    [Parameter] public int MaxSecondary { get; set; } = 2;
+    private string Primary => Entry.PrimaryMood;
+    private List<string> Secondary => TextList.Parse(Entry.SecondaryMoods);
 
-    private static readonly List<string> AllMoods =
-        Mood.Categories.SelectMany(kv => kv.Value).Distinct().OrderBy(x => x).ToList();
+    private static string Pressed(bool on) => on ? "true" : "false";
 
-    private async Task OnPrimaryChanged(ChangeEventArgs e)
+    private Task PickPrimary(string mood)
     {
-        var next = (e.Value?.ToString() ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(next))
-            return;
-
-        PrimaryMood = next;
-
-        // Ensure primary isn't duplicated as secondary.
-        var cleaned = SecondaryMoods
-            .Where(m => !string.Equals(m, PrimaryMood, StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(MaxSecondary)
-            .ToList();
-
-        SecondaryMoods = cleaned;
-
-        if (PrimaryMoodChanged.HasDelegate)
-            await PrimaryMoodChanged.InvokeAsync(PrimaryMood);
-        if (SecondaryMoodsChanged.HasDelegate)
-            await SecondaryMoodsChanged.InvokeAsync(SecondaryMoods);
+        Entry.PrimaryMood = mood;
+        Entry.SecondaryMoods = TextList.Format(Secondary.Where(m => m != mood));
+        return OnChanged.InvokeAsync();
     }
 
-    private async Task OnSecondaryToggled(string mood, bool isChecked)
+    private Task ToggleSecondary(string mood)
     {
-        var next = SecondaryMoods
-            .Where(m => !string.Equals(m, PrimaryMood, StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (isChecked)
-        {
-            if (!next.Contains(mood, StringComparer.OrdinalIgnoreCase) && next.Count < MaxSecondary)
-                next.Add(mood);
-        }
-        else
-        {
-            next.RemoveAll(m => string.Equals(m, mood, StringComparison.OrdinalIgnoreCase));
-        }
-
-        SecondaryMoods = next;
-        if (SecondaryMoodsChanged.HasDelegate)
-            await SecondaryMoodsChanged.InvokeAsync(SecondaryMoods);
+        var next = Secondary;
+        if (!next.Remove(mood))
+            next.Add(mood);
+        Entry.SecondaryMoods = TextList.Format(next);
+        return OnChanged.InvokeAsync();
     }
 }

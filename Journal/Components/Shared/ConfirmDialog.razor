@@ -1,0 +1,30 @@
+@* Render conditionally: the dialog takes focus when it appears, and Escape cancels. *@
+<div class="overlay" @onkeydown="OnKeyDown">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-text">
+        <h2 id="dialog-title">@Title</h2>
+        <p id="dialog-text">@Message</p>
+        <div class="dialog-actions">
+            <button class="btn" @ref="_cancel" @onclick="OnCancel">@CancelText</button>
+            @Actions
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Message { get; set; } = "";
+    [Parameter] public string CancelText { get; set; } = "Cancel";
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private ElementReference _cancel;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await _cancel.FocusAsync();
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) =>
+        e.Key == "Escape" ? OnCancel.InvokeAsync() : Task.CompletedTask;
+}

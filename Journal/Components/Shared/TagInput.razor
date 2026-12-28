@@ -1,0 +1,75 @@
+<div class="field">
+    <label class="label" for="tag-input">Tags</label>
+    <div class="tag-box">
+        @foreach (var tag in Tags)
+        {
+            <span class="tag">
+                @tag
+                <button type="button" aria-label="Remove @tag" @onclick="() => Remove(tag)"><Icon Name="close" /></button>
+            </span>
+        }
+        <input id="tag-input" placeholder="Type a tag, then press Enter" autocomplete="off" list="tag-suggestions"
+               @bind:get="_text" @bind:set="OnInput" @bind:event="oninput" @onchange="Commit" />
+        <datalist id="tag-suggestions">
+            @foreach (var tag in Available)
+            {
+                <option value="@tag"></option>
+            }
+        </datalist>
+    </div>
+    @if (Available.Count > 0)
+    {
+        <div class="chips">
+            @foreach (var tag in Available.Take(8))
+            {
+                <button type="button" class="chip chip-small" @onclick="() => Add(tag)">+ @tag</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+    [Parameter] public IEnumerable<string> Suggestions { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string _text = "";
+
+    private List<string> Tags => TextList.Parse(Entry.Tags);
+
+    private List<string> Available =>
+        Suggestions.Concat(Tag.Defaults)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Except(Tags, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private Task OnInput(string? text)
+    {
+        _text = text ?? "";
+        return _text.Contains(',') ? Commit() : Task.CompletedTask;
+    }
+
+    // Runs on Enter, on a comma, and when the field loses focus, so a half-typed tag isn't lost.
+    private Task Commit()
+    {
+        var text = _text;
+        _text = "";
+        return Add(text);
+    }
+
+    private Task Add(string text)
+    {
+        var next = TextList.Format(TextList.Parse($"{Entry.Tags},{text}"));
+        return Update(next);
+    }
+
+    private Task Remove(string tag) => Update(TextList.Format(Tags.Where(t => t != tag)));
+
+    private Task Update(string next)
+    {
+        if (next == (Entry.Tags ?? ""))
+            return Task.CompletedTask;
+        Entry.Tags = next;
+        return OnChanged.InvokeAsync();
+    }
+}

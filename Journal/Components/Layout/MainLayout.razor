@@ -1,45 +1,78 @@
 @inherits LayoutComponentBase
 @implements IDisposable
-@inject Journal.Data.AppDatabase Database
-@inject Journal.Data.SecurityService Security
-@inject Journal.Services.AppState AppState
+@inject AppDatabase Database
+@inject SecurityService Security
+@inject AppState AppState
+@inject EntryEditorService Editor
+@inject IJSRuntime JS
 
-<div class="page theme-@AppState.Theme">
-    <div class="sidebar">
-        <NavMenu/>
-    </div>
-
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-            @if (AppState.LockEnabled && AppState.HasPin)
-            {
-                <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="AppState.Lock">Lock</button>
-            }
+@if (AppState.IsInitialized)
+{
+    @* The page isn't created until the first unlock. Later locks only hide it. *@
+    @if (_opened)
+    {
+        <div class="shell" hidden="@(!AppState.IsUnlocked)" inert="@Editor.IsOpen">
+            <NavMenu CanLock="AppState.CanLock" StorageBytes="_storageBytes" />
+            <main>@Body</main>
         </div>
-
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
-
-<LockScreen />
+    }
+    @if (!AppState.IsUnlocked)
+    {
+        <LockScreen />
+    }
+    else if (Editor.IsOpen)
+    {
+        <EntryDialog />
+    }
+    <div class="toast" role="status">@Editor.Message</div>
+}
 
 @code {
+    private bool _opened;
+    private string? _theme;
+    private long _storageBytes;
+
     protected override async Task OnInitializedAsync()
     {
-        var settings = await Database.GetSettingsAsync();
-        var hasPin = await Security.HasPinAsync();
-        AppState.Initialize(settings.Theme, settings.PageSize, settings.LockEnabled, hasPin);
-
         AppState.Changed += OnAppStateChanged;
+        Editor.Changed += OnEditorChanged;
+        var settings = await Database.GetSettingsAsync();
+        AppState.Initialize(settings, await Security.HasPinAsync());
     }
 
-    private void OnAppStateChanged() => InvokeAsync(StateHasChanged);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (AppState.IsInitialized && _theme != AppState.Theme)
+        {
+            _theme = AppState.Theme;
+            await JS.InvokeVoidAsync("journal.setTheme", _theme);
+        }
+    }
+
+    private void OnAppStateChanged()
+    {
+        _opened |= AppState.IsInitialized && AppState.IsUnlocked;
+        _storageBytes = Database.SizeInBytes;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnEditorChanged()
+    {
+        _storageBytes = Database.SizeInBytes;
+        InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            if (Editor.Message is not { } message)
+                return;
+            await Task.Delay(2500);
+            if (ReferenceEquals(message, Editor.Message))
+                Editor.ClearMessage();
+        });
+    }
 
     public void Dispose()
     {
         AppState.Changed -= OnAppStateChanged;
+        Editor.Changed -= OnEditorChanged;
     }
 }

@@ -7,6 +7,8 @@ public sealed class SecurityService
 {
     private const int SaltSizeBytes = 16;
     private const int KeySizeBytes = 32;
+    private const int Iterations = 120_000;
+    public const int MinPinLength = 4;
 
     private readonly AppDatabase _db;
 
@@ -14,8 +16,6 @@ public sealed class SecurityService
     {
         _db = db;
     }
-
-    public async Task<UserSettings> GetSettingsAsync() => await _db.GetSettingsAsync();
 
     public async Task<bool> HasPinAsync()
     {
@@ -28,26 +28,24 @@ public sealed class SecurityService
     {
         var settings = await _db.GetSettingsAsync();
         settings.LockEnabled = enabled;
-        await _db.UpsertSettingsAsync(settings);
+        await _db.SaveSettingsAsync(settings);
     }
 
-    public async Task SetPinAsync(string pin, int? iterations = null)
+    public async Task SetPinAsync(string pin)
     {
-        if (string.IsNullOrWhiteSpace(pin) || pin.Length < 4)
-            throw new ArgumentException("PIN must be at least 4 digits/characters.", nameof(pin));
-
-        var iters = iterations ?? 120_000;
+        if (string.IsNullOrWhiteSpace(pin) || pin.Length < MinPinLength)
+            throw new ArgumentException($"PIN must be at least {MinPinLength} characters.");
 
         var salt = RandomNumberGenerator.GetBytes(SaltSizeBytes);
-        var hash = HashPin(pin, salt, iters);
+        var hash = HashPin(pin, salt, Iterations);
 
         var settings = await _db.GetSettingsAsync();
         settings.PinSaltBase64 = Convert.ToBase64String(salt);
         settings.PinHashBase64 = Convert.ToBase64String(hash);
-        settings.PinIterations = iters;
+        settings.PinIterations = Iterations;
         settings.LockEnabled = true;
 
-        await _db.UpsertSettingsAsync(settings);
+        await _db.SaveSettingsAsync(settings);
     }
 
     public async Task ClearPinAsync()
@@ -56,7 +54,7 @@ public sealed class SecurityService
         settings.PinSaltBase64 = null;
         settings.PinHashBase64 = null;
         settings.LockEnabled = false;
-        await _db.UpsertSettingsAsync(settings);
+        await _db.SaveSettingsAsync(settings);
     }
 
     public async Task<bool> VerifyPinAsync(string pin)
