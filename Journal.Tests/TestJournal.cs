@@ -1,6 +1,9 @@
 using Journal.Data;
 using Journal.Models;
 
+// Closing the databases after a test closes them for every test.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Journal.Tests;
 
 /// <summary>A clock the tests can move.</summary>
@@ -33,6 +36,7 @@ public abstract class TestJournal : IDisposable
 
     public void Dispose()
     {
+        SQLite.SQLiteAsyncConnection.ResetPool(); // Windows can't delete a file that's still open.
         foreach (var file in _files)
             File.Delete(file);
         GC.SuppressFinalize(this);

@@ -37,11 +37,26 @@ You need the .NET 10 SDK, Xcode 26 and the MAUI workload (`dotnet workload insta
 dotnet build Journal/Journal.csproj -t:"Build;Run" -f net10.0-maccatalyst26.0
 ```
 
+## Run it on Windows
+
+You need Windows 10 (version 1809) or newer, the .NET 10 SDK and the MAUI workload for Windows. In PowerShell:
+
+```powershell
+dotnet workload install maui-windows
+dotnet build Journal/Journal.csproj -t:"Build;Run" -f net10.0-windows10.0.19041.0 -p:TargetFrameworks=net10.0-windows10.0.19041.0
+```
+
+If Windows says the Windows App Runtime is missing, install it from the link it offers and run the last command again.
+
 ## Run the tests
+
+These work the same on macOS and Windows and only need the .NET 10 SDK:
 
 ```sh
 dotnet test Journal.Tests
 ```
+
+GitHub also runs the tests and builds the Windows app on every push to `main` ([`windows.yml`](.github/workflows/windows.yml)).
 
 ## Project layout
 
