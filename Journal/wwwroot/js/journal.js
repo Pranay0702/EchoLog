@@ -1,4 +1,24 @@
 window.journal = {
+    // Calls AutoLock after this many minutes without input. 0 turns it off.
+    setAutoLock(app, minutes) {
+        clearInterval(this.lockTimer);
+        this.lockEvents?.abort();
+        if (!minutes) return;
+
+        let last = Date.now();
+        const check = () => {
+            if (Date.now() - last < minutes * 60000) return;
+            last = Date.now();
+            app.invokeMethodAsync("AutoLock");
+        };
+        // Checks before counting new input: after the computer slept, moving the mouse must not cancel the lock.
+        const active = () => { check(); last = Date.now(); };
+        this.lockEvents = new AbortController();
+        for (const name of ["pointerdown", "pointermove", "keydown", "wheel"])
+            addEventListener(name, active, { capture: true, passive: true, signal: this.lockEvents.signal });
+        this.lockTimer = setInterval(check, 5000);
+    },
+
     setTheme(theme) {
         document.documentElement.dataset.theme = theme;
     },

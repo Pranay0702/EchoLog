@@ -1,7 +1,12 @@
 @page "/settings"
+@using System.Globalization
 @inject AppDatabase Database
 @inject SecurityService Security
 @inject PdfExportService Pdf
+@inject BackupService Backups
+@inject FileSaveService Files
+@inject ReminderService Reminders
+@inject EntryEditorService Editor
 @inject AppState AppState
 
 <div class="page page-narrow settings">
@@ -14,7 +19,7 @@
             <div class="themes" role="group" aria-labelledby="theme-label">
                 @foreach (var theme in Themes)
                 {
-                    <button class="theme-option" aria-pressed="@(AppState.Theme == theme ? "true" : "false")" @onclick="() => SetTheme(theme)">
+                    <button class="theme-option" aria-pressed="@(AppState.Theme == theme ? "true" : "false")" @onclick="() => Save(s => s.Theme = theme)">
                         <span class="swatch" data-theme="@theme" aria-hidden="true"><i></i><i></i><i></i></span>
                         @(char.ToUpper(theme[0]) + theme[1..])
                     </button>
@@ -23,7 +28,7 @@
         </div>
         <div class="setting">
             <div><label for="weekly-goal">Weekly goal</label><p>How many days a week you want to write.</p></div>
-            <select id="weekly-goal" class="input" value="@AppState.WeeklyGoal" @onchange="SetWeeklyGoal">
+            <select id="weekly-goal" class="input" value="@AppState.WeeklyGoal" @onchange="e => Save(s => s.WeeklyGoal = Number(e))">
                 @for (var days = 1; days <= 7; days++)
                 {
                     <option value="@days">@days @(days == 1 ? "day" : "days")</option>
@@ -32,12 +37,42 @@
         </div>
         <div class="setting">
             <div><label for="page-size">Entries per page</label><p>Used on Home and Search.</p></div>
-            <select id="page-size" class="input" value="@AppState.PageSize" @onchange="SetPageSize">
+            <select id="page-size" class="input" value="@AppState.PageSize" @onchange="e => Save(s => s.PageSize = Number(e))">
                 @foreach (var size in new[] { 5, 10, 20, 50 }.Append(AppState.PageSize).Distinct().Order())
                 {
                     <option value="@size">@size</option>
                 }
             </select>
+        </div>
+    </section>
+
+    <h2>Writing</h2>
+    <section class="group">
+        <div class="setting">
+            <div><label for="default-mood">Default mood</label><p>Selected when you start a new entry.</p></div>
+            <select id="default-mood" class="input" value="@AppState.DefaultMood" @onchange="e => Save(s => s.DefaultMood = e.Value!.ToString())">
+                @foreach (var mood in Mood.All)
+                {
+                    <option value="@mood">@Mood.Emoji(mood) @mood</option>
+                }
+            </select>
+        </div>
+        <div class="setting">
+            <div><label for="reminder">Daily reminder</label><p>@(ReminderService.IsSupported ? "A notification on days you haven't written yet." : "Reminders aren't available on this device.")</p></div>
+            @if (ReminderService.IsSupported)
+            {
+                <div class="actions">
+                    @if (AppState.ReminderEnabled)
+                    {
+                        <input id="reminder-time" class="input" type="time" aria-label="Reminder time" value="@AppState.ReminderTime.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="SetReminderTime" />
+                    }
+                    <input id="reminder" class="switch" type="checkbox" role="switch" @key="_reminderKey" checked="@AppState.ReminderEnabled" @onchange="SetReminder" />
+                </div>
+            }
+        </div>
+        @Message(null, _reminderError)
+        <div class="setting">
+            <div><h3>Locked days</h3><p>Only today can be written. Yesterday stays open until @(EntryRules.DayClosesAtHour) am for late nights.</p></div>
         </div>
     </section>
 
@@ -55,10 +90,10 @@
             <form class="pin-form" @onsubmit="SavePin">
                 @if (AppState.HasPin)
                 {
-                    <label>Current PIN <input id="current-pin" class="input" type="password" autocomplete="off" @bind="_currentPin" @bind:event="oninput" /></label>
+                    <label>Current PIN <input id="current-pin" class="input" type="password" inputmode="numeric" autocomplete="off" @bind="_currentPin" @bind:event="oninput" /></label>
                 }
-                <label>New PIN <input id="new-pin" class="input" type="password" autocomplete="off" @bind="_newPin" @bind:event="oninput" /></label>
-                <label>Repeat new PIN <input id="confirm-pin" class="input" type="password" autocomplete="off" @bind="_confirmPin" @bind:event="oninput" /></label>
+                <label>New PIN <input id="new-pin" class="input" type="password" inputmode="numeric" autocomplete="off" @bind="_newPin" @bind:event="oninput" /></label>
+                <label>Repeat new PIN <input id="confirm-pin" class="input" type="password" inputmode="numeric" autocomplete="off" @bind="_confirmPin" @bind:event="oninput" /></label>
                 <div class="actions">
                     <button class="btn btn-primary" type="submit" disabled="@_busy">Save PIN</button>
                     @if (AppState.HasPin)
@@ -73,8 +108,20 @@
         {
             <label class="setting">
                 <span>Require PIN to open the journal</span>
-                <input class="switch" type="checkbox" role="switch" checked="@AppState.LockEnabled" @onchange="ToggleLock" />
+                <input class="switch" type="checkbox" role="switch" checked="@AppState.LockEnabled" @onchange="e => Save(s => s.LockEnabled = e.Value is true)" />
             </label>
+            @if (AppState.LockEnabled)
+            {
+                <div class="setting">
+                    <div><label for="auto-lock">Lock when idle</label><p>Asks for the PIN again when you stop using EchoLog.</p></div>
+                    <select id="auto-lock" class="input" value="@AppState.AutoLockMinutes" @onchange="e => Save(s => s.AutoLockMinutes = Number(e))">
+                        <option value="0">Never</option>
+                        <option value="1">After 1 minute</option>
+                        <option value="5">After 5 minutes</option>
+                        <option value="15">After 15 minutes</option>
+                    </select>
+                </div>
+            }
         }
     </section>
 
@@ -93,6 +140,14 @@
         </div>
         @Message(_exportMessage, _exportError)
         <div class="setting">
+            <div><h3>Backup</h3><p>Save every entry and photo to a file, or add the entries from one. Restoring never changes days you already have.</p></div>
+            <div class="actions">
+                <button class="btn" disabled="@_busy" @onclick="Backup"><Icon Name="download" />Save backup</button>
+                <label class="btn">Restore backup<InputFile @key="_restoreKey" id="restore" accept=".json,application/json" disabled="@_busy" OnChange="Restore" /></label>
+            </div>
+        </div>
+        @Message(_backupMessage, _backupError)
+        <div class="setting">
             <div><h3>Storage</h3><p>Your journal is kept only on this device.</p></div>
             <span class="muted">@Size</span>
         </div>
@@ -105,7 +160,8 @@
 
     private bool _busy, _editingPin;
     private string _currentPin = "", _newPin = "", _confirmPin = "";
-    private string? _pinMessage, _pinError, _exportMessage, _exportError;
+    private string? _pinMessage, _pinError, _exportMessage, _exportError, _backupMessage, _backupError, _reminderError;
+    private int _reminderKey, _restoreKey;
     private DateOnly _from = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1));
     private DateOnly _to = DateOnly.FromDateTime(DateTime.Today);
 
@@ -125,29 +181,85 @@
             }
         </div>;
 
-    private async Task SetTheme(string theme)
+    private async Task Save(Action<UserSettings> change) =>
+        AppState.Apply(await Database.UpdateSettingsAsync(change));
+
+    private static int Number(ChangeEventArgs e) => int.Parse(e.Value!.ToString()!);
+
+    private async Task SetReminder(ChangeEventArgs e)
     {
-        AppState.SetTheme(theme);
-        var settings = await Database.GetSettingsAsync();
-        settings.Theme = theme;
-        await Database.SaveSettingsAsync(settings);
+        _reminderError = null;
+        var on = e.Value is true;
+        if (on && !await AllowReminders())
+            on = false;
+        await Save(s => s.ReminderEnabled = on);
+        _reminderKey++; // Turns the switch back off when it wasn't allowed.
     }
 
-    private async Task SetPageSize(ChangeEventArgs e)
+    private async Task<bool> AllowReminders()
     {
-        AppState.SetPageSize(int.Parse(e.Value!.ToString()!));
-        var settings = await Database.GetSettingsAsync();
-        settings.PageSize = AppState.PageSize;
-        await Database.SaveSettingsAsync(settings);
+        try
+        {
+            if (await Reminders.RequestPermissionAsync())
+                return true;
+            _reminderError = "Notifications are off for EchoLog. Turn them on in your device's notification settings, then try again.";
+        }
+        catch (Exception ex)
+        {
+            _reminderError = $"Reminders couldn't be turned on. {ex.Message}";
+        }
+        return false;
     }
 
-    private async Task SetWeeklyGoal(ChangeEventArgs e)
+    private async Task SetReminderTime(ChangeEventArgs e)
     {
-        AppState.SetWeeklyGoal(int.Parse(e.Value!.ToString()!));
-        var settings = await Database.GetSettingsAsync();
-        settings.WeeklyGoal = AppState.WeeklyGoal;
-        await Database.SaveSettingsAsync(settings);
+        if (TimeOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var time))
+            await Save(s => s.ReminderMinutes = time.Hour * 60 + time.Minute);
     }
+
+    private async Task Backup()
+    {
+        (_busy, _backupMessage, _backupError) = (true, null, null);
+        try
+        {
+            if (await Files.SaveAsync($"EchoLog-backup-{DateTime.Today:yyyy-MM-dd}.json", Backups.WriteAsync))
+                _backupMessage = "Backup saved. Anyone who opens the file can read your entries, so keep it somewhere private.";
+        }
+        catch (Exception ex)
+        {
+            _backupError = $"The backup wasn't saved. {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Restore(InputFileChangeEventArgs e)
+    {
+        (_busy, _backupMessage, _backupError) = (true, null, null);
+        try
+        {
+            await using var file = e.File.OpenReadStream(BackupService.MaxFileBytes);
+            var result = await Backups.RestoreAsync(file);
+            _backupMessage = $"Added {Count(result.Added)}."
+                + (result.AlreadyHere > 0 ? $" {Count(result.AlreadyHere)} skipped because those days are already in your journal." : "")
+                + (result.Invalid > 0 ? $" {Count(result.Invalid)} couldn't be read." : "");
+            if (result.Added > 0)
+                Editor.NotifyEntriesChanged();
+        }
+        catch (Exception ex)
+        {
+            _backupError = $"Nothing was restored. {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+            _restoreKey++;
+        }
+    }
+
+    private static string Count(int entries) => entries == 1 ? "1 entry" : $"{entries:N0} entries";
 
     private void TogglePinForm()
     {
@@ -156,22 +268,15 @@
         _pinMessage = _pinError = null;
     }
 
-    private async Task ToggleLock(ChangeEventArgs e)
-    {
-        var enabled = e.Value is true;
-        await Security.SetLockEnabledAsync(enabled);
-        AppState.SetLockState(enabled, AppState.HasPin);
-    }
-
     private Task SavePin() => ChangePin(async () =>
     {
-        if (_newPin.Trim().Length < SecurityService.MinPinLength)
-            return $"Use at least {SecurityService.MinPinLength} characters for the new PIN.";
+        if (SecurityService.Problem(_newPin) is { } problem)
+            return problem;
         if (_newPin != _confirmPin)
             return "The new PINs don't match.";
 
         await Security.SetPinAsync(_newPin);
-        AppState.SetLockState(enabled: true, hasPin: true);
+        AppState.Apply(await Database.GetSettingsAsync());
         _pinMessage = "PIN saved. EchoLog will ask for it next time it opens.";
         return null;
     });
@@ -179,7 +284,7 @@
     private Task RemovePin() => ChangePin(async () =>
     {
         await Security.ClearPinAsync();
-        AppState.SetLockState(enabled: false, hasPin: false);
+        AppState.Apply(await Database.GetSettingsAsync());
         _pinMessage = "PIN removed.";
         return null;
     });
@@ -194,9 +299,8 @@
         _pinMessage = _pinError = null;
         try
         {
-            _pinError = await Security.VerifyPinAsync(_currentPin)
-                ? await change()
-                : "The current PIN isn't right.";
+            var check = await Security.VerifyPinAsync(_currentPin);
+            _pinError = check.Ok ? await change() : check.Error;
             if (_pinError is null)
             {
                 _currentPin = _newPin = _confirmPin = "";

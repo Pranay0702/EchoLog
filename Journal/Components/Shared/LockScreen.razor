@@ -6,7 +6,7 @@
     <form class="lock-panel" @onsubmit="Unlock">
         <h1>EchoLog is locked</h1>
         <label class="label" for="pin">Enter your PIN</label>
-        <input id="pin" class="input" type="password" autocomplete="off" @ref="_input"
+        <input id="pin" class="input" type="password" inputmode="numeric" autocomplete="off" @ref="_input"
                @bind="_pin" @bind:event="oninput" aria-describedby="pin-error" />
         <div id="pin-error" class="error" role="alert">@_error</div>
         <button class="btn btn-primary" type="submit" disabled="@(_busy || _pin.Length == 0)">Unlock</button>
@@ -31,13 +31,13 @@
             return;
 
         _busy = true;
-        var ok = await Security.VerifyPinAsync(_pin);
+        var check = await Security.VerifyPinAsync(_pin);
         _busy = false;
         _pin = "";
 
-        if (ok)
+        if (check.Ok)
             AppState.Unlock();
         else
-            _error = "That PIN isn't right. Try again.";
+            _error = check.Error;
     }
 }

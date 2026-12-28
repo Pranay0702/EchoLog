@@ -2,7 +2,7 @@
 
 <div class="editor" @onkeydown="OnKeyDown">
 <div class="sheet">
-    <input class="title-input" aria-label="Title" placeholder="Title"
+    <input class="title-input" aria-label="Title" placeholder="Title" maxlength="@EntryRules.MaxTitleLength"
            @bind:get="Entry.Title" @bind:set="OnTitle" @bind:event="oninput" />
 
     <div class="toolbar">
@@ -22,6 +22,16 @@
         </div>
     </div>
 
+    @if (!_preview && string.IsNullOrWhiteSpace(Entry.Content))
+    {
+        <div class="templates chips">
+            <span class="muted">Start with</span>
+            @foreach (var template in EntryTemplate.All)
+            {
+                <button type="button" class="chip" @onclick="() => UseTemplate(template)">@template.Name</button>
+            }
+        </div>
+    }
     @if (_preview)
     {
         <div class="prose">
@@ -37,10 +47,10 @@
     }
     else
     {
-        <textarea class="writing" aria-label="Entry" placeholder="What happened today?" @ref="_area"
+        <textarea class="writing" aria-label="Entry" placeholder="What happened today?" maxlength="@EntryRules.MaxContentLength" @ref="_area"
                   value="@Entry.Content" @oninput="OnContent"></textarea>
     }
-
+    @ChildContent
 </div>
 
     <div class="details">
@@ -48,7 +58,7 @@
         <TagInput Entry="Entry" Suggestions="TagSuggestions" OnChanged="OnChanged" />
         <div class="field">
             <label class="label" for="category">Category <span class="muted">(optional)</span></label>
-            <input id="category" class="input" placeholder="Personal, Work…" list="category-suggestions" autocomplete="off"
+            <input id="category" class="input" placeholder="Personal, Work…" maxlength="@EntryRules.MaxCategoryLength" list="category-suggestions" autocomplete="off"
                    @bind:get="Entry.Category" @bind:set="OnCategory" @bind:event="oninput" />
             <datalist id="category-suggestions">
                 @foreach (var category in CategorySuggestions)
@@ -65,7 +75,8 @@
     [Parameter] public IEnumerable<string> TagSuggestions { get; set; } = [];
     [Parameter] public IEnumerable<string> CategorySuggestions { get; set; } = [];
     [Parameter] public EventCallback OnChanged { get; set; }
-    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private ElementReference _area;
     private bool _preview;
@@ -88,9 +99,16 @@
         return OnChanged.InvokeAsync();
     }
 
+    private async Task UseTemplate(EntryTemplate template)
+    {
+        Entry.Content = template.Content;
+        await _area.FocusAsync();
+        await OnChanged.InvokeAsync();
+    }
+
     private async Task Wrap(string before, string after, string placeholder) =>
         await JS.InvokeVoidAsync("journal.wrap", _area, before, after, placeholder);
 
     private Task OnKeyDown(KeyboardEventArgs e) =>
-        e.Key == "Enter" && (e.MetaKey || e.CtrlKey) ? OnSave.InvokeAsync() : Task.CompletedTask;
+        e.Key == "Enter" && (e.MetaKey || e.CtrlKey) ? OnDone.InvokeAsync() : Task.CompletedTask;
 }

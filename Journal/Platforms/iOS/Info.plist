@@ -26,6 +26,9 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <!-- iOS offers the camera when adding a photo, and closes the app without this. -->
+    <key>NSCameraUsageDescription</key>
+    <string>Take a photo to add to your journal entry.</string>
     <key>XSAppIconAssets</key>
     <string>Assets.xcassets/appicon.appiconset</string>
 </dict>

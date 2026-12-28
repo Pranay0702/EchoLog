@@ -45,17 +45,20 @@
 
 <div class="section-head">
     <h2 role="status">@(_matches.Count == 1 ? "1 entry" : $"{_matches.Count:N0} entries")</h2>
+    <div class="actions">
+    <button class="chip chip-star" aria-pressed="@(_favorites ? "true" : "false")" @onclick="() => Filter(() => _favorites = !_favorites)"><Icon Name="star" />Favourites</button>
     @if (HasFilters)
     {
         <button class="btn btn-quiet" @onclick="Clear">Clear filters</button>
     }
+    </div>
 </div>
 
 @if (_matches.Count == 0)
 {
     <div class="empty">
         <h2>@(HasFilters ? "No entries match" : "No entries yet")</h2>
-        <p>@(HasFilters ? "Try different words, or clear the filters." : "Entries you write will be listed here.")</p>
+        <p>@(DatesReversed ? "The From date is after the To date." : HasFilters ? "Try different words, or clear the filters." : "Entries you write will be listed here.")</p>
     </div>
 }
 else
@@ -70,7 +73,10 @@ else
     private EntryList? _list;
     private string _search = "", _mood = "", _tag = "", _category = "", _from = "", _to = "";
 
-    private bool HasFilters => (_search + _mood + _tag + _category + _from + _to).Length > 0;
+    private bool _favorites;
+
+    private bool DatesReversed => _from.Length > 0 && _to.Length > 0 && string.CompareOrdinal(_from, _to) > 0;
+    private bool HasFilters => _favorites || (_search + _mood + _tag + _category + _from + _to).Length > 0;
 
     private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
 
@@ -84,7 +90,11 @@ else
         OnEntriesLoaded();
     }
 
-    private void Clear() => Filter(() => _search = _mood = _tag = _category = _from = _to = "");
+    private void Clear() => Filter(() =>
+    {
+        _search = _mood = _tag = _category = _from = _to = "";
+        _favorites = false;
+    });
 
     private bool Matches(JournalEntry e)
     {
@@ -92,7 +102,8 @@ else
         var query = _search.Trim();
         var day = e.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-        return (query.Length == 0 || e.Title.Contains(query, ignoreCase) || e.Content.Contains(query, ignoreCase))
+        return (!_favorites || e.IsFavorite)
+            && (query.Length == 0 || e.Title.Contains(query, ignoreCase) || e.Content.Contains(query, ignoreCase))
             && (_mood.Length == 0 || TextList.Parse($"{e.PrimaryMood},{e.SecondaryMoods}").Contains(_mood, StringComparer.OrdinalIgnoreCase))
             && (_tag.Length == 0 || TextList.Parse(e.Tags).Contains(_tag, StringComparer.OrdinalIgnoreCase))
             && (_category.Length == 0 || string.Equals(e.Category, _category, ignoreCase))

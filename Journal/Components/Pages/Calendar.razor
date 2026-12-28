@@ -9,7 +9,12 @@
         <button class="btn btn-icon" aria-label="Next month" @onclick="() => _month = _month.AddMonths(1)"><Icon Name="right" /></button>
         <button class="btn" @onclick="() => Select(Today)">Today</button>
     </div>
-    <button class="btn btn-primary" @onclick="() => Editor.Open(_selected)"><Icon Name="@(Selected is null ? "plus" : "write")" /><span>@(Selected is null ? "New Entry" : "Edit Entry")</span></button>
+    @if (CanWrite(_selected) || Selected is not null)
+    {
+        <button class="btn btn-primary" @onclick="() => Editor.Open(_selected)">
+            <Icon Name="@(CanWrite(_selected) ? "write" : "book")" /><span>@(!CanWrite(_selected) ? "Read entry" : Selected is null ? "Write entry" : "Edit entry")</span>
+        </button>
+    }
 </header>
 
 @if (Entries is not null)
@@ -23,10 +28,10 @@
         @foreach (var day in Days)
         {
             var entry = _byDate.GetValueOrDefault(day);
-            <button class="day @(day.Month != _month.Month ? "is-outside" : "") @(day == Today ? "is-today" : "") @(entry is null ? "" : $"has-entry tone-{Mood.Tone(entry.PrimaryMood)}")"
+            <button class="day @(day.Month != _month.Month ? "is-outside" : "") @(day == Today ? "is-today" : "") @(day > Today ? "is-future" : "") @(entry is null ? "" : $"has-entry tone-{Mood.Tone(entry.PrimaryMood)}")"
                     aria-pressed="@(day == _selected ? "true" : "false")"
                     aria-label="@($"{day:D}{(entry is null ? "" : $", {entry.PrimaryMood}")}")"
-                    @onclick="() => Select(day)" @ondblclick="() => Editor.Open(day)">
+                    @onclick="() => Select(day)" @ondblclick="() => OpenDay(day)">
                 <span class="day-number">@day.Day</span>
                 @if (entry is not null)
                 {
@@ -62,7 +67,7 @@
             else
             {
                 <h2>No entry for this day</h2>
-                <button class="btn" @onclick="() => Editor.Open(_selected)">Write one</button>
+                <p class="muted">@(EntryRules.WhyLocked(_selected, DateTime.Now) ?? "This day is still open.")</p>
             }
         </section>
     </aside>
@@ -103,6 +108,12 @@
         _byDate = Entries!.DistinctBy(e => e.Date).ToDictionary(e => e.Date);
 
     private static DateOnly FirstOfMonth(DateOnly d) => new(d.Year, d.Month, 1);
+
+    private void OpenDay(DateOnly day)
+    {
+        if (_byDate.ContainsKey(day) || CanWrite(day))
+            Editor.Open(day);
+    }
 
     private void Select(DateOnly day)
     {

@@ -1,5 +1,5 @@
 <div class="field">
-    <label class="label" for="tag-input">Tags</label>
+    <label class="label" for="tag-input">Tags @if (IsFull) { <span class="muted">(@EntryRules.MaxTags is the most)</span> }</label>
     <div class="tag-box">
         @foreach (var tag in Tags)
         {
@@ -8,7 +8,7 @@
                 <button type="button" aria-label="Remove @tag" @onclick="() => Remove(tag)"><Icon Name="close" /></button>
             </span>
         }
-        <input id="tag-input" placeholder="Add a tag" autocomplete="off" list="tag-suggestions"
+        <input id="tag-input" placeholder="Add a tag" maxlength="@EntryRules.MaxTagLength" disabled="@IsFull" autocomplete="off" list="tag-suggestions"
                @bind:get="_text" @bind:set="OnInput" @bind:event="oninput" @onchange="Commit" />
         <datalist id="tag-suggestions">
             @foreach (var tag in Available)
@@ -17,7 +17,7 @@
             }
         </datalist>
     </div>
-    @if (Available.Count > 0)
+    @if (Available.Count > 0 && !IsFull)
     {
         <div class="chips">
             @foreach (var tag in Available.Take(6))
@@ -35,6 +35,7 @@
 
     private string _text = "";
 
+    private bool IsFull => Tags.Count >= EntryRules.MaxTags;
     private List<string> Tags => TextList.Parse(Entry.Tags);
 
     private List<string> Available =>
@@ -59,7 +60,7 @@
 
     private Task Add(string text)
     {
-        var next = TextList.Format(TextList.Parse($"{Entry.Tags},{text}"));
+        var next = TextList.Format(TextList.Parse($"{Entry.Tags},{text}").Take(EntryRules.MaxTags));
         return Update(next);
     }
 

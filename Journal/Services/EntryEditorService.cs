@@ -6,6 +6,9 @@ public sealed class EntryEditorService
     public event Action? Changed;
     public event Action? EntriesChanged;
 
+    /// <summary>Raised when the app may be about to close, so the open draft can be saved.</summary>
+    public event Func<Task>? SaveRequested;
+
     public bool IsOpen { get; private set; }
     public DateOnly Date { get; private set; }
     public string? PresetMood { get; private set; }
@@ -19,13 +22,18 @@ public sealed class EntryEditorService
         Changed?.Invoke();
     }
 
+    /// <summary>Closes the dialog. A message means entries changed.</summary>
     public void Close(string? message = null)
     {
         (IsOpen, Message) = (false, message);
         Changed?.Invoke();
         if (message is not null)
-            EntriesChanged?.Invoke();
+            NotifyEntriesChanged();
     }
+
+    public void NotifyEntriesChanged() => EntriesChanged?.Invoke();
+
+    public Task SaveNowAsync() => SaveRequested?.Invoke() ?? Task.CompletedTask;
 
     public void ClearMessage()
     {

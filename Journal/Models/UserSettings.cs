@@ -17,7 +17,16 @@ public sealed class UserSettings
     // Days per week the user wants to write. Rows saved by older versions read as 0.
     public int WeeklyGoal { get; set; } = 5;
 
-    // Security
+    public string? DefaultMood { get; set; }
+
+    // Daily reminder, in minutes after midnight
+    public bool ReminderEnabled { get; set; }
+    public int? ReminderMinutes { get; set; }
+
+    // Security. AutoLockMinutes 0 means never.
+    public int AutoLockMinutes { get; set; }
+    public int FailedPinAttempts { get; set; }
+    public DateTime? PinBlockedUntil { get; set; }
     public bool LockEnabled { get; set; } = false;
     public string? PinSaltBase64 { get; set; }
     public string? PinHashBase64 { get; set; }

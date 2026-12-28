@@ -15,21 +15,19 @@
 </fieldset>
 
 <fieldset class="field">
-    <legend class="label">Also feeling <span class="muted">(up to @MaxSecondary)</span></legend>
+    <legend class="label">Also feeling <span class="muted">(up to @EntryRules.MaxSecondaryMoods)</span></legend>
     <div class="chips">
         @foreach (var mood in Mood.All.Where(m => m != Primary))
         {
             var on = Secondary.Contains(mood);
             <button type="button" class="chip tone-@Mood.Tone(mood)" aria-pressed="@Pressed(on)"
-                    disabled="@(!on && Secondary.Count >= MaxSecondary)"
+                    disabled="@(!on && Secondary.Count >= EntryRules.MaxSecondaryMoods)"
                     @onclick="() => ToggleSecondary(mood)">@mood</button>
         }
     </div>
 </fieldset>
 
 @code {
-    private const int MaxSecondary = 2;
-
     [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
     [Parameter] public EventCallback OnChanged { get; set; }
 

@@ -23,11 +23,15 @@ public abstract class EntriesPage : ComponentBase, IDisposable
     }
 
     protected virtual void OnEntriesLoaded() { }
+    protected virtual Task OnEntriesLoadedAsync() => Task.CompletedTask;
+
+    protected static bool CanWrite(DateOnly date) => EntryRules.CanWrite(date, DateTime.Now);
 
     private async Task LoadAsync()
     {
         Entries = await Database.GetEntriesAsync();
         OnEntriesLoaded();
+        await OnEntriesLoadedAsync();
     }
 
     private void Reload() => InvokeAsync(async () =>

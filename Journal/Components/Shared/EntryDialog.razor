@@ -1,85 +1,144 @@
-@using System.Globalization
+@implements IDisposable
 @inject AppDatabase Database
+@inject AppState AppState
 @inject EntryEditorService Editor
 @inject PdfExportService Pdf
 
 <div class="overlay" inert="@HasQuestion" @onkeydown="OnKeyDown">
-    <div class="entry-dialog" role="dialog" aria-modal="true" aria-labelledby="entry-dialog-title" tabindex="-1" @ref="_panel">
+    <div class="entry-dialog @(_writable ? "" : "is-reader")" role="dialog" aria-modal="true" aria-labelledby="entry-dialog-title" tabindex="-1" @ref="_panel">
         <header>
-            <h2 id="entry-dialog-title">@_date.ToString("dddd, d MMMM yyyy")</h2>
-            <input class="input" type="date" aria-label="Entry date" @key="_dateKey" value="@_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @onchange="OnDatePicked" />
-            <button class="btn btn-icon btn-quiet" aria-label="Close" @onclick="() => Guard(CloseAsync)"><Icon Name="close" /></button>
+            <h2 id="entry-dialog-title">@Date.ToString("dddd, d MMMM yyyy")</h2>
+            @if (_draft is not null)
+            {
+                <button class="btn btn-icon btn-quiet btn-star" aria-label="Favourite" aria-pressed="@(_draft.IsFavorite ? "true" : "false")" @onclick="ToggleFavorite"><Icon Name="star" /></button>
+            }
+            <button class="btn btn-icon btn-quiet" aria-label="Close" @onclick="CloseAsync"><Icon Name="close" /></button>
         </header>
 
         @if (_draft is not null)
         {
             <div class="entry-dialog-body">
-                <EntryEditor @key="_draft" Entry="_draft" TagSuggestions="_tags" CategorySuggestions="_categories"
-                             OnChanged="() => _dirty = true" OnSave="Save" />
+                @if (_writable)
+                {
+                    <EntryEditor Entry="_draft" TagSuggestions="_tags" CategorySuggestions="_categories"
+                                 OnChanged="OnDraftChanged" OnDone="CloseAsync">
+                        <PhotoStrip Photos="_photos" OnAdd="AddPhoto" OnRemove="RemovePhoto" Busy="_addingPhoto" />
+                    </EntryEditor>
+                }
+                else
+                {
+                    <article class="reader">
+                        <h1 class="reader-title">@_draft.Title</h1>
+                        <EntryMeta Entry="_draft" />
+                        <div class="prose">@MarkdownText.ToHtml(_draft.Content)</div>
+                        <PhotoStrip Photos="_photos" />
+                    </article>
+                }
             </div>
+            @if (_error is not null)
+            {
+                <div class="notice notice-error" role="alert">@_error</div>
+            }
             <footer>
-                <span class="muted" role="status">@StatusText</span>
+                <span class="muted" role="status">
+                    @if (!_writable)
+                    {
+                        <Icon Name="lock" />
+                    }
+                    @StatusText
+                </span>
                 @if (_draft.Id != 0)
                 {
                     @if (PdfExportService.IsSupported)
                     {
-                        <button class="btn" disabled="@(_dirty || _exporting)" title="@(_dirty ? "Save your changes first" : null)" @onclick="Export"><Icon Name="download" />Export PDF</button>
+                        <button class="btn" disabled="@_exporting" @onclick="Export"><Icon Name="download" />Export PDF</button>
                     }
                     <button class="btn btn-danger" @onclick="() => _confirmDelete = true">Delete</button>
                 }
-                <button class="btn btn-primary" disabled="@(!CanSave)" @onclick="Save">Save entry</button>
+                <button class="btn btn-primary" @onclick="CloseAsync">@(_writable ? "Done" : "Close")</button>
             </footer>
-        }
-        @if (_error is not null)
-        {
-            <div class="notice notice-error" role="alert">@_error</div>
         }
     </div>
 </div>
 
 @if (_confirmDelete)
 {
-    <ConfirmDialog Title="Delete this entry?" Message="@($"Your entry for {_date:D} will be permanently deleted.")"
-                   OnCancel="CancelDelete">
+    <ConfirmDialog Title="Delete this entry?" Message="@DeleteText" OnCancel="Cancel">
         <Actions><button class="btn btn-danger-solid" @onclick="Delete">Delete entry</button></Actions>
     </ConfirmDialog>
 }
-@if (_pending is not null)
+@if (_confirmDiscard)
 {
-    <ConfirmDialog Title="Discard your changes?" Message="@($"What you changed for {_date:D} hasn't been saved.")"
-                   CancelText="Keep editing" OnCancel="KeepEditing">
-        <Actions><button class="btn btn-danger-solid" @onclick="Discard">Discard</button></Actions>
+    <ConfirmDialog Title="Close without saving?" Message="@($"Your latest changes can't be saved yet. {EntryRules.Problem(_draft!)}")"
+                   CancelText="Keep editing" OnCancel="Cancel">
+        <Actions><button class="btn btn-danger-solid" @onclick="Discard">Discard changes</button></Actions>
     </ConfirmDialog>
 }
 
 @code {
+    private const int AutosaveDelay = 800;
+
+    private readonly SemaphoreSlim _saveLock = new(1);
     private ElementReference _panel;
-    private DateOnly _date;
     private JournalEntry? _draft;
+    private List<Photo> _photos = [];
     private List<string> _tags = [], _categories = [];
-    private bool _dirty, _saving, _exporting, _confirmDelete, _refocus;
+    private bool _writable, _dirty, _changed, _exporting, _addingPhoto, _confirmDelete, _confirmDiscard, _refocus;
+    private int _edits;
     private string? _error;
-    private Func<Task>? _pending;
-    private int _dateKey; // Changing it resets the date box after a cancelled change.
 
-    private bool HasQuestion => _confirmDelete || _pending is not null;
-    private bool CanSave => _dirty && !_saving && !string.IsNullOrWhiteSpace(_draft?.Content);
+    private DateOnly Date => Editor.Date;
+    private bool HasQuestion => _confirmDelete || _confirmDiscard;
 
-    private string StatusText =>
-        _dirty && string.IsNullOrWhiteSpace(_draft!.Content) ? "Write something to save this entry"
-        : (_draft!.WordCount == 1 ? "1 word" : $"{_draft.WordCount:N0} words")
-            + (_draft.Id == 0 ? "" : $", last edited {_draft.UpdatedAt.ToLocalTime():d MMM yyyy, HH:mm}");
+    private string DeleteText => $"Your entry for {Date:D} will be permanently deleted."
+        + (_writable ? "" : " This day is locked, so you won't be able to write it again.");
+
+    private string StatusText
+    {
+        get
+        {
+            var words = _draft!.WordCount == 1 ? "1 word" : $"{_draft.WordCount:N0} words";
+            return !_writable ? $"Past days are locked. {words}."
+                : _dirty && EntryRules.Problem(_draft) is { } problem ? problem
+                : _dirty ? $"{words}, saving…"
+                : _draft.Id != 0 ? $"{words}, saved at {_draft.UpdatedAt.ToLocalTime():HH:mm}"
+                : "Saves as you write";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        _date = Editor.Date;
-        var entries = await Database.GetEntriesAsync();
-        _tags = entries.SelectMany(e => TextList.Parse(e.Tags))
-            .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
-        _categories = entries.Select(e => e.Category).OfType<string>()
-            .Concat(["Personal", "Work"]).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
-        await Load(_date, Editor.PresetMood);
+        Editor.SaveRequested += SaveFromOutside;
+
+        _writable = EntryRules.CanWrite(Date, DateTime.Now);
+        var entry = await Database.GetEntryByDateAsync(Date);
+        if (entry is null && !_writable)
+        {
+            Editor.Close();
+            return;
+        }
+
+        if (_writable)
+        {
+            var entries = await Database.GetEntriesAsync();
+            _tags = entries.SelectMany(e => TextList.Parse(e.Tags))
+                .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
+            _categories = entries.Select(e => e.Category).OfType<string>()
+                .Concat(["Personal", "Work"]).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+        }
+        _photos = await Database.GetPhotosAsync(Date);
+
+        entry ??= new JournalEntry { EntryDate = Date.ToDateTime(TimeOnly.MinValue), PrimaryMood = AppState.DefaultMood };
+        var changesMood = _writable && Editor.PresetMood is { } preset && preset != entry.PrimaryMood;
+        if (changesMood)
+        {
+            entry.PrimaryMood = Editor.PresetMood!;
+            entry.SecondaryMoods = TextList.Format(TextList.Parse(entry.SecondaryMoods).Where(m => m != entry.PrimaryMood));
+        }
+        _draft = entry;
+        if (changesMood && entry.Id != 0)
+            await OnDraftChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -92,48 +151,87 @@
         }
     }
 
-    private async Task Load(DateOnly date, string? presetMood = null)
+    // Saves shortly after the last change.
+    private async Task OnDraftChanged()
     {
-        var entry = await Database.GetEntryByDateAsync(date)
-            ?? new JournalEntry { EntryDate = date.ToDateTime(TimeOnly.MinValue) };
-
-        var mood = presetMood ?? (string.IsNullOrWhiteSpace(entry.PrimaryMood) ? Mood.Default : entry.PrimaryMood);
-        _dirty = entry.Id != 0 && presetMood is not null && mood != entry.PrimaryMood;
-        if (mood != entry.PrimaryMood)
-        {
-            entry.PrimaryMood = mood;
-            entry.SecondaryMoods = TextList.Format(TextList.Parse(entry.SecondaryMoods).Where(m => m != mood));
-        }
-
-        (_date, _draft, _error) = (date, entry, null);
+        _dirty = true;
+        var edit = ++_edits;
+        StateHasChanged();
+        await Task.Delay(AutosaveDelay);
+        if (edit == _edits)
+            await SaveAsync();
     }
 
-    private async Task Save()
+    private async Task SaveAsync()
     {
-        if (!CanSave)
-            return;
-
-        _saving = true;
+        await _saveLock.WaitAsync();
         try
         {
-            await Database.SaveEntryAsync(_draft!);
-            Editor.Close("Entry saved");
-        }
-        catch (Exception ex)
-        {
-            _error = $"Your entry wasn't saved. {ex.Message}";
+            if (!_dirty || _draft is null || EntryRules.Problem(_draft) is not null)
+                return;
+
+            _dirty = false; // Typing while this saves sets it again.
+            try
+            {
+                var saved = await Database.SaveEntryAsync(_draft);
+                (_draft.Id, _draft.CreatedAt, _draft.UpdatedAt) = (saved.Id, saved.CreatedAt, saved.UpdatedAt);
+                (_changed, _error) = (true, null);
+            }
+            catch (Exception ex)
+            {
+                (_dirty, _error) = (true, $"Your entry wasn't saved. {ex.Message}");
+            }
         }
         finally
         {
-            _saving = false;
+            _saveLock.Release();
         }
     }
+
+    private Task SaveFromOutside() => InvokeAsync(async () =>
+    {
+        await SaveAsync();
+        StateHasChanged();
+    });
+
+    private async Task CloseAsync()
+    {
+        await SaveAsync();
+        // Changing only the mood of an entry that was never written isn't worth asking about.
+        if (_dirty && (_draft!.Id != 0 || _photos.Count > 0 || $"{_draft.Title}{_draft.Content}{_draft.Tags}{_draft.Category}".Trim().Length > 0))
+            _confirmDiscard = true;
+        else
+            await FinishAsync();
+    }
+
+    private Task Discard()
+    {
+        (_dirty, _confirmDiscard) = (false, false);
+        return FinishAsync();
+    }
+
+    private async Task FinishAsync()
+    {
+        _edits++;
+        // Photos added to an entry that was never written would otherwise stay behind.
+        if (_writable && _draft is { Id: 0 })
+        {
+            foreach (var photo in _photos)
+                await Database.DeletePhotoAsync(photo);
+        }
+        Editor.Close(_changed ? "Entry saved" : null);
+    }
+
+    private void Cancel() => (_confirmDelete, _confirmDiscard, _refocus) = (false, false, true);
 
     private async Task Delete()
     {
         _confirmDelete = false;
+        _edits++;
+        await _saveLock.WaitAsync();
         try
         {
+            _dirty = false;
             await Database.DeleteEntryAsync(_draft!);
             Editor.Close("Entry deleted");
         }
@@ -141,34 +239,60 @@
         {
             _error = $"The entry wasn't deleted. {ex.Message}";
         }
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 
-    // Runs the action now, or after the user agrees to lose their changes.
-    private Task Guard(Func<Task> action)
+    private async Task ToggleFavorite()
     {
-        if (!_dirty)
-            return action();
-        _pending = action;
-        return Task.CompletedTask;
+        _draft!.IsFavorite = !_draft.IsFavorite;
+        if (_draft.Id == 0)
+            return; // Saved with the entry.
+        await Database.SetFavoriteAsync(_draft, _draft.IsFavorite);
+        Editor.NotifyEntriesChanged();
     }
 
-    private Task Discard()
+    private async Task AddPhoto(byte[] jpeg)
     {
-        var action = _pending!;
-        _pending = null;
-        _dirty = false;
-        _refocus = true;
-        return action();
+        (_addingPhoto, _error) = (true, null);
+        try
+        {
+            _photos.Add(await Database.AddPhotoAsync(Date, jpeg));
+            _changed |= _draft!.Id != 0;
+        }
+        catch (Exception ex)
+        {
+            _error = $"The photo wasn't added. {ex.Message}";
+        }
+        finally
+        {
+            _addingPhoto = false;
+        }
     }
 
-    private void CancelDelete() => (_confirmDelete, _refocus) = (false, true);
+    private async Task RemovePhoto(Photo photo)
+    {
+        try
+        {
+            await Database.DeletePhotoAsync(photo);
+            _photos.Remove(photo);
+            _changed |= _draft!.Id != 0;
+        }
+        catch (Exception ex)
+        {
+            _error = $"The photo wasn't removed. {ex.Message}";
+        }
+    }
 
     private async Task Export()
     {
+        await SaveAsync();
         (_exporting, _error) = (true, null);
         try
         {
-            await Pdf.OpenAsync(await Pdf.ExportAsync([_draft!], _date, _date));
+            await Pdf.OpenAsync(await Pdf.ExportAsync([_draft!], Date, Date));
         }
         catch (Exception ex)
         {
@@ -180,29 +304,11 @@
         }
     }
 
-    private void KeepEditing()
-    {
-        _refocus = true;
-        _pending = null;
-        _dateKey++;
-    }
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
 
-    private Task CloseAsync()
+    public void Dispose()
     {
-        Editor.Close();
-        return Task.CompletedTask;
+        _edits++;
+        Editor.SaveRequested -= SaveFromOutside;
     }
-
-    private Task OnDatePicked(ChangeEventArgs e)
-    {
-        if (!DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var date))
-            _dateKey++;
-        // Typing a year goes through 0002, 0020 and 0202 first. Those aren't the user's choice yet.
-        else if (date.Year >= 1900)
-            return Guard(() => Load(date));
-        return Task.CompletedTask;
-    }
-
-    private Task OnKeyDown(KeyboardEventArgs e) =>
-        e.Key == "Escape" ? Guard(CloseAsync) : Task.CompletedTask;
 }

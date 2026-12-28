@@ -1,0 +1,81 @@
+@* Photos of an entry. Without OnAdd they can only be looked at. *@
+@if (Photos.Count > 0 || OnAdd.HasDelegate)
+{
+    <div class="photos">
+        @foreach (var photo in Photos)
+        {
+            <figure @key="photo.Id">
+                <img src="@photo.Url" alt="Photo @(Photos.IndexOf(photo) + 1)" />
+                @if (OnRemove.HasDelegate)
+                {
+                    <button type="button" aria-label="Remove photo @(Photos.IndexOf(photo) + 1)" @onclick="() => OnRemove.InvokeAsync(photo)"><Icon Name="close" /></button>
+                }
+            </figure>
+        }
+        @if (OnAdd.HasDelegate && Photos.Count < EntryRules.MaxPhotos)
+        {
+            <label class="btn photo-add">
+                <Icon Name="photo" />@(_reading || Busy ? "Adding…" : "Add photo")
+                <InputFile @key="_inputKey" accept="image/*" disabled="@(_reading || Busy)" OnChange="Read" />
+            </label>
+        }
+        @if (_error is not null)
+        {
+            <p class="error" role="alert">@_error</p>
+        }
+    </div>
+}
+
+@code {
+    private const int MaxPixels = 1600;
+    private const long MaxBytes = 10 * 1024 * 1024;
+
+    [Parameter, EditorRequired] public List<Photo> Photos { get; set; } = [];
+    [Parameter] public EventCallback<byte[]> OnAdd { get; set; }
+    [Parameter] public EventCallback<Photo> OnRemove { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    private bool _reading;
+    private string? _error;
+    private int _inputKey; // A new input, so the same file can be picked twice in a row.
+
+    // Looks at the first bytes, because a file's name can say anything.
+    private static async Task<bool> IsImage(IBrowserFile file)
+    {
+        var start = new byte[12];
+        await using var stream = file.OpenReadStream(long.MaxValue);
+        await stream.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false);
+        return start is [0xFF, 0xD8, ..]                                       // JPEG
+            or [0x89, (byte)'P', (byte)'N', (byte)'G', ..]
+            or [(byte)'G', (byte)'I', (byte)'F', (byte)'8', ..]
+            or [(byte)'R', (byte)'I', (byte)'F', (byte)'F', ..]                // WebP
+            or [_, _, _, _, (byte)'f', (byte)'t', (byte)'y', (byte)'p', ..];   // HEIC from iPhones
+    }
+
+    private async Task Read(InputFileChangeEventArgs e)
+    {
+        (_reading, _error) = (true, null);
+        try
+        {
+            if (!await IsImage(e.File))
+                throw new InvalidDataException();
+
+            // The page scales the photo down first, so large ones don't fill the journal.
+            var image = await e.File.RequestImageFileAsync("image/jpeg", MaxPixels, MaxPixels).AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+            using var data = new MemoryStream();
+            await image.OpenReadStream(MaxBytes).CopyToAsync(data);
+            if (data.ToArray() is not [0xFF, 0xD8, ..] jpeg)
+                throw new InvalidDataException();
+            await OnAdd.InvokeAsync(jpeg);
+        }
+        catch (Exception)
+        {
+            _error = "That file couldn't be read as a photo.";
+        }
+        finally
+        {
+            _reading = false;
+            _inputKey++;
+        }
+    }
+}

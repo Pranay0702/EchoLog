@@ -1,28 +1,30 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject AppDatabase Database
-@inject SecurityService Security
 @inject AppState AppState
 @inject EntryEditorService Editor
+@inject ReminderService Reminders
 @inject IJSRuntime JS
 
 @if (AppState.IsInitialized)
 {
-    @* The page isn't created until the first unlock. Later locks only hide it. *@
+    @* The page isn't created until the first unlock. Later locks only hide it, so a draft survives them. *@
     @if (_opened)
     {
-        <div class="shell" hidden="@(!AppState.IsUnlocked)" inert="@Editor.IsOpen">
-            <NavMenu CanLock="AppState.CanLock" />
-            <main>@Body</main>
+        <div hidden="@(!AppState.IsUnlocked)">
+            <div class="shell" inert="@Editor.IsOpen">
+                <NavMenu CanLock="AppState.CanLock" />
+                <main>@Body</main>
+            </div>
+            @if (Editor.IsOpen)
+            {
+                <EntryDialog />
+            }
         </div>
     }
     @if (!AppState.IsUnlocked)
     {
         <LockScreen />
-    }
-    else if (Editor.IsOpen)
-    {
-        <EntryDialog />
     }
     <div class="toast" role="status">@Editor.Message</div>
 }
@@ -30,46 +32,85 @@
 @code {
     private bool _opened;
     private string? _theme;
+    private int _autoLock;
+    private (bool, TimeOnly)? _reminder;
+    private DotNetObjectReference<MainLayout>? _self;
 
     protected override async Task OnInitializedAsync()
     {
         AppState.Changed += OnAppStateChanged;
         Editor.Changed += OnEditorChanged;
-        var settings = await Database.GetSettingsAsync();
-        AppState.Initialize(settings, await Security.HasPinAsync());
+        Editor.EntriesChanged += ScheduleReminders;
+        AppState.Apply(await Database.GetSettingsAsync());
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (AppState.IsInitialized && _theme != AppState.Theme)
+        if (!AppState.IsInitialized)
+            return;
+
+        if (_theme != AppState.Theme)
         {
             _theme = AppState.Theme;
             await JS.InvokeVoidAsync("journal.setTheme", _theme);
         }
+
+        var autoLock = AppState.CanLock ? AppState.AutoLockMinutes : 0;
+        if (_autoLock != autoLock)
+        {
+            _autoLock = autoLock;
+            _self ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("journal.setAutoLock", _self, autoLock);
+        }
+    }
+
+    [JSInvokable]
+    public async Task AutoLock()
+    {
+        await Editor.SaveNowAsync();
+        AppState.Lock();
     }
 
     private void OnAppStateChanged()
     {
         _opened |= AppState.IsInitialized && AppState.IsUnlocked;
+        if (_reminder != (AppState.ReminderEnabled, AppState.ReminderTime))
+        {
+            _reminder = (AppState.ReminderEnabled, AppState.ReminderTime);
+            ScheduleReminders();
+        }
         InvokeAsync(StateHasChanged);
     }
 
-    private void OnEditorChanged()
+    private async void ScheduleReminders()
     {
-        InvokeAsync(async () =>
+        try
         {
-            StateHasChanged();
-            if (Editor.Message is not { } message)
-                return;
-            await Task.Delay(2500);
-            if (ReferenceEquals(message, Editor.Message))
-                Editor.ClearMessage();
-        });
+            var wroteToday = await Database.GetEntryByDateAsync(DateOnly.FromDateTime(DateTime.Today)) is not null;
+            await Reminders.ScheduleAsync(AppState.ReminderEnabled, AppState.ReminderTime, wroteToday);
+        }
+        catch (Exception ex)
+        {
+            // Writing still works without reminders, so this doesn't interrupt.
+            System.Diagnostics.Debug.WriteLine($"Reminders weren't scheduled: {ex}");
+        }
     }
+
+    private void OnEditorChanged() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (Editor.Message is not { } message)
+            return;
+        await Task.Delay(2500);
+        if (ReferenceEquals(message, Editor.Message))
+            Editor.ClearMessage();
+    });
 
     public void Dispose()
     {
         AppState.Changed -= OnAppStateChanged;
         Editor.Changed -= OnEditorChanged;
+        Editor.EntriesChanged -= ScheduleReminders;
+        _self?.Dispose();
     }
 }

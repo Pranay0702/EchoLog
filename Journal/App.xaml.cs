@@ -10,6 +10,12 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var window = new Window(new MainPage()) { Title = "EchoLog", MinimumWidth = 420, MinimumHeight = 560 };
+        // The app can close at any point after this, so save what's being written.
+        window.Deactivated += async (_, _) =>
+        {
+            if (IPlatformApplication.Current?.Services.GetService<Journal.Services.EntryEditorService>() is { } editor)
+                await editor.SaveNowAsync();
+        };
 #if MACCATALYST
         // The sidebar runs to the top of the window, so the title bar only shows the window buttons.
         window.HandlerChanged += (_, _) =>

@@ -21,9 +21,12 @@ public static class MauiProgram
         });
 
         builder.Services.AddSingleton<SecurityService>();
+        builder.Services.AddSingleton<BackupService>();
         builder.Services.AddSingleton<AnalyticsService>();
         builder.Services.AddSingleton<StreakService>();
         builder.Services.AddSingleton<PdfExportService>();
+        builder.Services.AddSingleton<ReminderService>();
+        builder.Services.AddSingleton<FileSaveService>();
         builder.Services.AddSingleton<AppState>();
         builder.Services.AddSingleton<EntryEditorService>();
 

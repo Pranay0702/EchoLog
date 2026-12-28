@@ -22,6 +22,7 @@ public class JournalEntry
 
     public string? Tags { get; set; }
     public string? Category { get; set; }
+    public bool IsFavorite { get; set; }
 
     [Ignore]
     public DateOnly Date => DateOnly.FromDateTime(EntryDate);

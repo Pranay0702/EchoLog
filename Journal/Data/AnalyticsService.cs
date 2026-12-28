@@ -64,4 +64,45 @@ public sealed class AnalyticsService
             TagCounts: tagList,
             WordCountTrend: trend);
     }
+
+    private const int MinEntriesForInsights = 10;
+    private const int MinEntriesPerGroup = 3;
+
+    /// <summary>
+    /// Plain sentences about which tags and weekdays go with good days.
+    /// Empty until there are enough entries for a comparison to mean something.
+    /// </summary>
+    public IReadOnlyList<string> BuildInsights(IReadOnlyList<JournalEntry> entries)
+    {
+        if (entries.Count < MinEntriesForInsights)
+            return [];
+
+        static bool IsPositive(JournalEntry e) => Mood.Tone(e.PrimaryMood) == "positive";
+        static double Share(IReadOnlyCollection<JournalEntry> group) => group.Count(IsPositive) * 100.0 / group.Count;
+
+        var overall = Share(entries.ToList());
+        var insights = new List<string>();
+
+        var tags = entries.SelectMany(e => TextList.Parse(e.Tags).Select(t => (Tag: t, Entry: e)))
+            .GroupBy(x => x.Tag, x => x.Entry, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() >= MinEntriesPerGroup)
+            .Select(g => (g.Key, Share: Share(g.ToList())))
+            .OrderByDescending(x => x.Share).ToList();
+
+        // Smaller differences than this are more likely chance than a pattern.
+        const int clearDifference = 15;
+        if (tags.Count > 0 && tags[0].Share - overall >= clearDifference)
+            insights.Add($"{tags[0].Share:N0}% of entries tagged {tags[0].Key} have a positive mood, compared with {overall:N0}% overall.");
+        if (tags.Count > 1 && overall - tags[^1].Share >= clearDifference)
+            insights.Add($"{(tags[^1].Share < 0.5 ? "None" : $"Only {tags[^1].Share:N0}%")} of your entries tagged {tags[^1].Key} have a positive mood.");
+
+        var days = entries.GroupBy(e => e.Date.DayOfWeek)
+            .Where(g => g.Count() >= MinEntriesPerGroup)
+            .Select(g => (g.Key, Share: Share(g.ToList())))
+            .OrderByDescending(x => x.Share).ToList();
+        if (days.Count > 1 && days[0].Share - overall >= clearDifference)
+            insights.Add($"{days[0].Key}s are your best days: {days[0].Share:N0}% have a positive mood.");
+
+        return insights;
+    }
 }

@@ -32,11 +32,30 @@
         {
             <h2>Latest entry</h2>
             <button class="latest" @onclick="() => Editor.Open(latest.Date)">
-                <span class="muted">@latest.Date.ToString("dddd, d MMMM yyyy")</span>
+                @if (_photo is not null)
+                {
+                    <img src="@_photo.Url" alt="" />
+                }
+                @if (latest.Title != latest.Date.ToString("D")) // Entries without a title use the date.
+                {
+                    <span class="muted">@latest.Date.ToString("D")</span>
+                }
                 <span class="latest-title">@latest.Title</span>
                 <span class="latest-excerpt">@MarkdownText.ToPlain(latest.Content)</span>
                 <EntryMeta Entry="latest" />
             </button>
+
+            @if (Memories.Any())
+            {
+                <h2>On this day</h2>
+                <section class="month">
+                    @foreach (var (label, entry) in Memories)
+                    {
+                        <h3>@label</h3>
+                        <EntryItem @key="entry.Id" Entry="entry" />
+                    }
+                </section>
+            }
 
             var past = Entries.Where(e => e != latest).ToList();
             if (past.Count > 0)
@@ -63,6 +82,7 @@
                 {
                     var entry = Entries.FirstOrDefault(e => e.Date == day);
                     <button class="@(entry is null ? "" : $"is-written tone-{Mood.Tone(entry.PrimaryMood)}") @(day == Today ? "is-today" : "")"
+                            disabled="@(entry is null && !CanWrite(day))"
                             aria-label="@($"{day:dddd d MMMM}, {(entry is null ? "no entry" : entry.PrimaryMood)}")" @onclick="() => Editor.Open(day)">
                         <span>@day.ToString("ddd")[..1]</span><i>@(entry is null ? day.Day.ToString() : Mood.Emoji(entry.PrimaryMood))</i>
                     </button>
@@ -96,6 +116,7 @@
     ];
 
     private StreakService.StreakSummary _streak = new(0, 0);
+    private Photo? _photo;
 
     private static string TimeOfDay => DateTime.Now.Hour switch
     {
@@ -123,6 +144,15 @@
                 : $"{left} more {(left == 1 ? "day" : "days")} to reach your goal of {AppState.WeeklyGoal}.";
         }
     }
+
+    // Entries from exactly a month ago, and from this date in earlier years.
+    private IEnumerable<(string Label, JournalEntry Entry)> Memories =>
+        Entries!.Where(e => e.Date == Today.AddMonths(-1)).Select(e => ("A month ago", e))
+            .Concat(Entries!.Where(e => e.Date < Today && (e.Date.Month, e.Date.Day) == (Today.Month, Today.Day))
+                .Select(e => (Today.Year - e.Date.Year == 1 ? "A year ago" : $"{Today.Year - e.Date.Year} years ago", e)));
+
+    protected override async Task OnEntriesLoadedAsync() =>
+        _photo = Latest is null ? null : (await Database.GetPhotosAsync(Latest.Date)).FirstOrDefault();
 
     protected override void OnEntriesLoaded() => _streak = Streaks.Calculate(Entries!);
 }

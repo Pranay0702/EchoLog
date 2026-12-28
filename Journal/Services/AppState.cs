@@ -2,74 +2,57 @@ using Journal.Models;
 
 namespace Journal.Services;
 
+/// <summary>The settings pages need while the app is open, and whether it's locked.</summary>
 public sealed class AppState
 {
-    public event Action? Changed;
+    public static readonly TimeOnly DefaultReminderTime = new(20, 0);
+    private const int DefaultWeeklyGoal = 5;
+    private const int DefaultPageSize = 10;
 
-    public string Theme { get; private set; } = "light";
+    public event Action? Changed;
 
     /// <summary>False until saved settings are loaded, so nothing shows before the lock is known.</summary>
     public bool IsInitialized { get; private set; }
 
-    // Locking
-    public bool LockEnabled { get; private set; }
+    public string Theme { get; private set; } = "light";
+    public int PageSize { get; private set; } = DefaultPageSize;
+    public int WeeklyGoal { get; private set; } = DefaultWeeklyGoal;
+    public string DefaultMood { get; private set; } = Mood.Default;
+    public bool ReminderEnabled { get; private set; }
+    public TimeOnly ReminderTime { get; private set; } = DefaultReminderTime;
+
     public bool HasPin { get; private set; }
+    public bool LockEnabled { get; private set; }
+    public int AutoLockMinutes { get; private set; }
     public bool IsUnlocked { get; private set; } = true;
     public bool CanLock => LockEnabled && HasPin;
 
-    // UI preferences
-    public int PageSize { get; private set; } = 10;
-
-    public int WeeklyGoal { get; private set; } = DefaultWeeklyGoal;
-    private const int DefaultWeeklyGoal = 5;
-
-    public void Initialize(UserSettings settings, bool hasPin)
+    /// <summary>Takes over the saved settings. The first call also decides whether the app starts locked.</summary>
+    public void Apply(UserSettings s)
     {
-        var (theme, pageSize, lockEnabled) = (settings.Theme, settings.PageSize, settings.LockEnabled);
-        WeeklyGoal = settings.WeeklyGoal is >= 1 and <= 7 ? settings.WeeklyGoal : DefaultWeeklyGoal;
-        Theme = string.IsNullOrWhiteSpace(theme) ? "light" : theme.Trim().ToLowerInvariant();
-        PageSize = pageSize <= 0 ? 10 : pageSize;
-        LockEnabled = lockEnabled;
-        HasPin = hasPin;
-        IsUnlocked = !(LockEnabled && HasPin);
+        Theme = string.IsNullOrWhiteSpace(s.Theme) ? "light" : s.Theme.Trim().ToLowerInvariant();
+        PageSize = s.PageSize > 0 ? s.PageSize : DefaultPageSize;
+        WeeklyGoal = s.WeeklyGoal is >= 1 and <= 7 ? s.WeeklyGoal : DefaultWeeklyGoal;
+        DefaultMood = s.DefaultMood is { } mood && Mood.All.Contains(mood) ? mood : Mood.Default;
+        ReminderEnabled = s.ReminderEnabled;
+        ReminderTime = s.ReminderMinutes is { } minutes and >= 0 and < 24 * 60
+            ? TimeOnly.MinValue.AddMinutes(minutes) : DefaultReminderTime;
+        HasPin = !string.IsNullOrWhiteSpace(s.PinHashBase64) && !string.IsNullOrWhiteSpace(s.PinSaltBase64);
+        LockEnabled = s.LockEnabled;
+        AutoLockMinutes = Math.Max(0, s.AutoLockMinutes);
+
+        if (!IsInitialized || !CanLock)
+            IsUnlocked = !CanLock;
         IsInitialized = true;
-        Changed?.Invoke();
-    }
-
-    public void SetTheme(string theme)
-    {
-        Theme = string.IsNullOrWhiteSpace(theme) ? "light" : theme.Trim().ToLowerInvariant();
-        Changed?.Invoke();
-    }
-
-    public void SetPageSize(int pageSize)
-    {
-        PageSize = pageSize <= 0 ? 10 : pageSize;
-        Changed?.Invoke();
-    }
-
-    public void SetWeeklyGoal(int days)
-    {
-        WeeklyGoal = Math.Clamp(days, 1, 7);
-        Changed?.Invoke();
-    }
-
-    public void SetLockState(bool enabled, bool hasPin)
-    {
-        LockEnabled = enabled;
-        HasPin = hasPin;
-        if (!(LockEnabled && HasPin))
-            IsUnlocked = true;
         Changed?.Invoke();
     }
 
     public void Lock()
     {
-        if (LockEnabled && HasPin)
-        {
-            IsUnlocked = false;
-            Changed?.Invoke();
-        }
+        if (!CanLock || !IsUnlocked)
+            return;
+        IsUnlocked = false;
+        Changed?.Invoke();
     }
 
     public void Unlock()

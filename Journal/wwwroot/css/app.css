@@ -88,7 +88,7 @@ main { min-width: 0; }
 .page-narrow { max-width: 56rem; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.6rem; margin-bottom: 2rem; }
 .section-head { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .empty { padding: 4rem 1rem; text-align: center; color: var(--ink-soft); }
 .empty h2 { margin-bottom: .35rem; color: var(--ink); font: 600 1.6rem/1.25 var(--serif); }
 .empty .btn { margin-top: 1.5rem; }
@@ -352,6 +352,38 @@ th:last-child, td:last-child { text-align: right; }
 .tag button:hover { color: var(--ink); }
 .tag .icon { width: .9rem; height: .9rem; }
 
+/* Reading a locked day */
+.is-reader { max-width: 50rem; }
+.is-reader .entry-dialog-body { overflow: auto; }
+.reader { display: grid; gap: .75rem; padding: .5rem 2.5rem 2.5rem; }
+.reader-title { font-size: 2.1rem; overflow-wrap: anywhere; }
+.reader .prose { margin-top: .75rem; font-size: 1.2rem; }
+.reader .photos { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); padding: 1rem 0 0; }
+.reader .photos img { height: auto; max-height: 32rem; }
+.entry-dialog > footer > span .icon { width: 1rem; height: 1rem; margin-right: .2rem; vertical-align: -.15em; }
+
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .6rem; align-items: center; padding: .25rem 2.5rem 1.25rem; }
+.photos figure { position: relative; margin: 0; }
+.photos img { display: block; width: 100%; height: 6rem; border-radius: 10px; object-fit: cover; }
+.photos figure button { position: absolute; top: .3rem; right: .3rem; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .6); color: #fff; }
+.photos figure .icon { width: 1rem; height: 1rem; }
+.photos .error { grid-column: 1 / -1; }
+.photo-add { justify-self: start; }
+.btn:has(input[type="file"]) { position: relative; cursor: pointer; }
+.btn:has(input[type="file"]:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="file"] { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 0; cursor: pointer; }
+.templates { align-items: center; padding: 0 2.5rem .9rem; }
+.btn-star[aria-pressed="true"] .icon, .is-favorite .icon, .chip-star[aria-pressed="true"] .icon { color: #d99a00; fill: currentColor; }
+.chip-star { display: inline-flex; align-items: center; gap: .35rem; --tone: #d99a00; }
+.chip-star .icon, .is-favorite .icon { width: 1rem; height: 1rem; }
+.is-favorite { display: inline-flex; align-items: center; margin-right: -.5rem; }
+.insights { margin-bottom: 1.25rem; padding: 1.4rem 1.5rem; border-radius: 16px; background: var(--accent-wash); }
+.insights ul { display: grid; gap: .4rem; margin-top: .6rem; padding: 0; list-style: none; font: 1.15rem/1.5 var(--serif); }
+.latest img { width: 100%; height: 15rem; margin-bottom: .6rem; border-radius: 10px; object-fit: cover; }
+.day.is-future { opacity: .55; }
+.week button:disabled { opacity: .6; }
+.week button:disabled:hover i { box-shadow: none; }
+
 /* Questions, lock and messages */
 .dialog { width: 100%; max-width: 26rem; padding: 1.6rem; border-radius: 16px; background: var(--page); box-shadow: 0 16px 50px rgb(0 0 0 / .35); }
 .dialog h2 { font-size: 1.2rem; }
@@ -401,10 +433,8 @@ th:last-child, td:last-child { text-align: right; }
     .overlay:has(> .entry-dialog) { padding: 0; }
     .entry-dialog { max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
     .entry-dialog > header, .entry-dialog > footer { padding-inline: 1.1rem; }
-    .entry-dialog > header { flex-wrap: wrap; }
-    .entry-dialog > header h2 { flex: 1 0 70%; }
-    .entry-dialog > header .btn-icon { order: 1; }
-    .entry-dialog > header .input { order: 2; }
+    .reader, .photos, .templates { padding-inline: 1.1rem; }
+    .reader .photos { padding-inline: 0; }
     .entry-dialog > footer > span { flex: 1 0 100%; }
     .entry-dialog > footer .btn-primary { margin-left: auto; }
     .entry-dialog-body { overflow: auto; }

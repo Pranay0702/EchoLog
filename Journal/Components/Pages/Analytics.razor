@@ -32,6 +32,19 @@ else if (Entries is not null && _data is not null)
     <div><dd>@_streak.LongestStreakDays</dd><dt>Longest streak</dt></div>
 </dl>
 
+@if (_insights.Count > 0)
+{
+    <section class="insights">
+        <h2>What goes with your good days</h2>
+        <ul>
+            @foreach (var insight in _insights)
+            {
+                <li>@insight</li>
+            }
+        </ul>
+    </section>
+}
+
 <section class="card">
     <h2>Your last six months</h2>
     <div class="heat" role="img" aria-label="@($"{_heat.Count(d => d.Mood is not null)} days written in the last six months, coloured by mood")">
@@ -136,6 +149,7 @@ else if (Entries is not null && _data is not null)
     private AnalyticsService.AnalyticsSnapshot? _data;
     private StreakService.StreakSummary _streak = new(0, 0);
     private List<Slice> _moods = [];
+    private IReadOnlyList<string> _insights = [];
     private int _axisMax;
     private List<(DateOnly Date, string? Mood)> _heat = [];
 
@@ -148,6 +162,7 @@ else if (Entries is not null && _data is not null)
     protected override void OnEntriesLoaded()
     {
         _streak = Streaks.Calculate(Entries!);
+        _insights = Stats.BuildInsights(Entries!);
         _data = Stats.BuildSnapshot(Entries!.Where(e => e.Date > Today.AddDays(-_days) && e.Date <= Today), _days);
         _axisMax = RoundUp(_data.WordCountTrend.Max(p => p.Words));
         var moods = Entries!.DistinctBy(e => e.Date).ToDictionary(e => e.Date, e => e.PrimaryMood);
